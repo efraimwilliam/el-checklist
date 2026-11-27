@@ -68,6 +68,8 @@ class SsoController extends Controller
             return $this->failed(__('Akun portal ":username" belum terdaftar sebagai pengguna aktif Checklist Kerjaan. Hubungi HR / Administrator.', ['username' => $profile['username']]));
         }
 
+        $user->applyPortalRole($profile['role']);
+
         Auth::login($user);
         $request->session()->regenerate();
         $request->session()->put([

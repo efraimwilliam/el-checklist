@@ -11,6 +11,7 @@ use App\Models\Department;
 use App\Models\Employee;
 use App\Models\Position;
 use App\Models\User;
+use App\Support\PortalClient;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -52,11 +53,12 @@ class AccessController extends Controller
         Gate::authorize('manage-access');
         $data = $request->validate([
             'is_active' => ['boolean'],
-            'role' => ['required', Rule::enum(Role::class)],
+            'role' => PortalClient::requiresPortal() ? ['nullable'] : ['required', Rule::enum(Role::class)],
             'departments' => ['array'],
             'departments.*' => ['integer', 'exists:departments,id'],
         ]);
-        $role = Role::from($data['role']);
+        // Wajib SSO: peran diatur di portal, di sini hanya status aktif dan departemen HOD.
+        $role = PortalClient::requiresPortal() ? ($employee->user?->role ?? Role::Staff) : Role::from($data['role']);
         $active = $request->boolean('is_active');
 
         // Administrator tidak bisa mencabut aksesnya sendiri (mencegah tidak ada admin sama sekali).

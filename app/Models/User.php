@@ -64,6 +64,25 @@ class User extends Authenticatable
     }
 
     /** Akun aktif dan pegawainya masih aktif di Sistem Absensi. */
+    /**
+     * Peran yang dipilih di portal menimpa peran lokal. Peran tidak dikenal/kosong = peran lokal tetap.
+     * Departemen HOD tetap diatur di Checklist; peran selain HOD dikosongkan seperti di halaman Akses.
+     */
+    public function applyPortalRole(?string $role): void
+    {
+        $role = Role::tryFrom((string) $role);
+
+        if ($role === null || $this->role === $role) {
+            return;
+        }
+
+        $this->forceFill(['role' => $role])->save();
+
+        if ($role !== Role::Hod) {
+            $this->departments()->sync([]);
+        }
+    }
+
     public function canUseApp(): bool
     {
         return $this->is_active && $this->employee?->is_active;

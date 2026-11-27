@@ -71,6 +71,7 @@ class VerifySsoSession
             return $this->logout($request, __('Sesi portal Anda sudah berakhir. Silakan masuk lagi lewat portal.'));
         }
 
+        $request->user()?->applyPortalRole($profile['role']);
         $session->put(self::CHECKED_KEY, $now);
 
         return $next($request);

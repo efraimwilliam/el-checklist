@@ -421,3 +421,21 @@ it('refuses instead of guessing when attendance cannot be reached', function () 
     $this->assertGuest();
     expect(User::count())->toBe(0);
 });
+
+it('applies the role chosen in the portal at login and on the periodic check', function () {
+    ssoOn('both');
+    $user = ssoUser();
+    fakePortal(['role' => 'gm']);
+
+    test()->withSession(['sso.state' => 'abc'])->get('/sso/callback?code=xyz&state=abc');
+    expect($user->fresh()->role)->toBe(Role::Gm);
+
+    fakePortal(['role' => 'staff']);
+    viaPortalSession($user->fresh(), ['sso.checked_at' => 0])->get(route('home'));
+    expect($user->fresh()->role)->toBe(Role::Staff);
+
+    // Portal tanpa peran untuk Checklist: peran lokal tidak disentuh.
+    fakePortal(['role' => null]);
+    viaPortalSession($user->fresh(), ['sso.checked_at' => 0])->get(route('home'));
+    expect($user->fresh()->role)->toBe(Role::Staff);
+});

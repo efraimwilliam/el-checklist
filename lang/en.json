@@ -950,5 +950,6 @@
     "Akun Telegram Anda terhubung. Permintaan dan kendala yang Anda ketik di grup dicatat atas nama Anda, dan tombol di kartu memakai hak akses Anda.": "Your Telegram account is connected. Requests and issues you type in the group are logged in your name, and the card buttons use your permissions.",
     "Ketuk tombol di bawah, lalu tekan Start di Telegram. Kode berlaku 10 menit dan sekali pakai.": "Tap the button below, then press Start in Telegram. The code is valid for 10 minutes and works once.",
     "Tidak ada tombol? Kirim teks di atas ke bot secara pribadi.": "No button? Send the text above to the bot in a private chat.",
-    "Hubungkan Telegram supaya Anda bisa mengetik permintaan / kendala dan menekan tombol Saya ambil / Selesai langsung dari grup.": "Connect Telegram so you can type requests / issues and tap I'll take it / Done right from the group."
+    "Hubungkan Telegram supaya Anda bisa mengetik permintaan / kendala dan menekan tombol Saya ambil / Selesai langsung dari grup.": "Connect Telegram so you can type requests / issues and tap I'll take it / Done right from the group.",
+    "Peran diatur di portal (Pengguna → akses Checklist Kerjaan).": "Roles are managed in the portal (Users → Checklist Kerjaan access)."
 }

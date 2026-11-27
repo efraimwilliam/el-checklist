@@ -15,7 +15,10 @@
 
         <div>
             <label for="role" class="label">{{ __('Peran') }}</label>
-            <select id="role" name="role" class="input">
+            @if (\App\Support\PortalClient::requiresPortal())
+                <p class="mt-1 text-xs text-slate-500">{{ __('Peran diatur di portal (Pengguna → akses Checklist Kerjaan).') }}</p>
+            @endif
+            <select id="role" name="role" class="input" @disabled(\App\Support\PortalClient::requiresPortal())>
                 @foreach ($roles as $role)
                     <option value="{{ $role->value }}" @selected(old('role', $user?->role->value ?? 'staff') === $role->value)>{{ $role->label() }}</option>
                 @endforeach

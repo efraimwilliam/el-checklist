@@ -167,6 +167,8 @@ class PortalClient
             'username' => strtolower($response->json('username')),
             'name' => (string) $response->json('name'),
             'email' => $response->json('email'),
+            // Peran dari portal; null = portal belum mengatur peran untuk Checklist.
+            'role' => is_string($response->json('role')) ? $response->json('role') : null,
         ];
     }
 
