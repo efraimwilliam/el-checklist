@@ -342,7 +342,7 @@ Tes cepat: buka `https://checklist.elhotelresortsanur.my.id/up` (harus 200) lalu
 ## 8. Jadwal otomatis (cron) — wajib
 
 Scheduler harus berjalan **tiap menit**. Isinya: `attendance:sync` (tiap jam), `checklist:auto-assign` (tiap 5 menit),
-`checklist:prune-empty` (03:00), `checklist:prune-photos` (03:30), `audit:prune` (03:40), `laporan:mingguan` (Senin 07:00 WITA), dan denyut untuk halaman Kesehatan sistem.
+`checklist:prune-empty` (03:00), `checklist:prune-photos` (03:30), `audit:prune` (03:40), `laporan:mingguan` (Senin 07:00 WITA), `whatsapp:tarik` (00:30 WITA, hanya bila `AIZEN_EXPORT_TOKEN` terisi), dan denyut untuk halaman Kesehatan sistem.
 ```bash
 sudo crontab -u www-data -e
 ```
@@ -683,6 +683,22 @@ Antarmuka tambahan: permintaan tamu / kendala bisa diketik di grup Telegram, kar
 
 Catatan: pesan grup dan nama tamu lewat server Telegram (bukan end-to-end). Obrolan bawaan aplikasi tetap jalan; matikan lewat Pengaturan > Fitur bila sudah pindah penuh.
 
+## 13d. Rekap grup WhatsApp dari Aizen (opsional)
+
+Laporan > **Grup WhatsApp**: permintaan / kendala yang ditulis di grup WA kerja, siapa yang mengambil, kapan selesai. Bot Aizen hanya membaca grup; server Checklist yang **menarik** lognya tiap pukul 00.30 WITA (data kemarin) lewat internet, jadi tidak perlu alamat publik di sini.
+
+1. Sisi Aizen dipasang dulu (lihat `AIZEN-Ekspor-Grup-Checklist.md` di folder Aizen): `KB_EXPORT_TOKEN` dan `KB_EXPORT_GROUPS` di `~/aizen/.env` VM Aizen.
+2. Di server Checklist, file `/var/www/checklist/.env`:
+   ```
+   AIZEN_URL=https://aizen.el-sanur.com
+   AIZEN_EXPORT_TOKEN=   # nilai SAMA dengan KB_EXPORT_TOKEN di Aizen
+   ```
+   Lalu (di `/var/www/checklist`): `sudo -u www-data php artisan migrate --force` dan `sudo -u www-data php artisan config:cache` (atau `config:clear`).
+3. Uji sekali: `sudo -u www-data php artisan whatsapp:tarik` (kemarin) atau `... whatsapp:tarik 2026-11-29`. Pesan "404: token salah" = token tidak sama / ekspor Aizen mati; "429" = terlalu sering, tunggu sejam. Tanggal yang terlewat bisa ditarik ulang sampai 30 hari ke belakang; menarik ulang tidak menggandakan data.
+4. Jadwal sudah ada di scheduler (bagian 8); token kosong = dilewati diam-diam dan menu tidak tampil.
+
+Saran: batasi path `/api/ekspor/*` di Cloudflare (WAF) hanya untuk IP publik hotel.
+
 ## 13b. Menerbitkan aplikasi Android versi baru
 
 Aplikasi di HP mengecek versi terbaru saat dibuka dan menawarkan **Perbarui** (staff cukup menekan Perbarui lalu Instal; data dan login tetap).
@@ -747,6 +763,7 @@ HP yang masih memakai versi tanpa fitur pembaruan (sebelum 1.5.0) perlu memasang
 |---|---|
 | Update aplikasi | `checklist-update.sh` |
 | Backup manual | `sudo /usr/local/bin/checklist-backup.sh` |
+| Tarik ulang rekap WhatsApp | `sudo -u www-data php artisan whatsapp:tarik 2026-11-29` |
 | Sinkron pegawai | `sudo -u www-data php artisan attendance:sync` |
 | Beri peran admin | `php artisan checklist:grant <username> admin` |
 | Muat ulang konfigurasi | `php artisan optimize` |

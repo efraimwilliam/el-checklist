@@ -97,6 +97,7 @@
                 $link(__('Bulanan'), 'laporan.monthly', $is('laporan.monthly')),
                 $can('room-issues') ? $link(__('Peta kamar'), 'laporan.rooms', $is('laporan.rooms', 'laporan.room')) : null,
                 $can('guest-requests') ? $link(__('Permintaan tamu'), 'laporan.requests', $is('laporan.requests')) : null,
+                \App\Reports\WhatsAppRecap::enabled() ? $link(__('Grup WhatsApp'), 'laporan.whatsapp', $is('laporan.whatsapp')) : null,
                 $link(__('Data'), 'laporan.data', $is('laporan.data', 'laporan.data.export')),
             ]))];
         }

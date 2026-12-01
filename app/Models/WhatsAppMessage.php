@@ -1,0 +1,18 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+/** Satu pesan grup WhatsApp dari Aizen (lihat App\Reports\WhatsAppRecap). Isi pesan = data tak tepercaya. */
+class WhatsAppMessage extends Model
+{
+    protected $table = 'whatsapp_messages';
+
+    protected $guarded = ['id'];
+
+    protected function casts(): array
+    {
+        return ['date' => 'date', 'sent_at' => 'datetime', 'claimed_at' => 'datetime', 'done_at' => 'datetime', 'guessed' => 'boolean'];
+    }
+}

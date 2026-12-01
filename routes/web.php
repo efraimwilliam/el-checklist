@@ -135,6 +135,7 @@ Route::middleware(['auth', EnsureActiveSession::class, VerifySsoSession::class])
     Route::get('/laporan/kamar', [ReportController::class, 'rooms'])->name('laporan.rooms');
     Route::get('/laporan/kamar/gedung', [ReportController::class, 'building'])->name('laporan.building');
     Route::get('/laporan/kamar/{room}', [ReportController::class, 'room'])->whereNumber('room')->name('laporan.room');
+    Route::get('/laporan/whatsapp', [ReportController::class, 'whatsapp'])->name('laporan.whatsapp');
     Route::get('/laporan/data', [ReportController::class, 'data'])->name('laporan.data');
     Route::get('/laporan/data/ekspor.xlsx', [ReportController::class, 'dataExport'])->name('laporan.data.export');
     Route::post('/laporan/catatan', [ReportController::class, 'storeNote'])->name('laporan.notes.store');

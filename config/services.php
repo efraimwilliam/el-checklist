@@ -42,6 +42,12 @@ return [
         'chat_id' => env('TELEGRAM_CHAT_ID'), // grup tujuan kartu permintaan / kendala baru; kosong = tanpa kartu otomatis
     ],
 
+    // Rekap harian grup WhatsApp: log grup DITARIK dari Aizen (whatsapp:tarik). Token kosong = fitur mati.
+    'aizen' => [
+        'url' => rtrim((string) env('AIZEN_URL'), '/'),
+        'token' => env('AIZEN_EXPORT_TOKEN'),
+    ],
+
     'sso' => [
         'enabled' => (bool) env('SSO_ENABLED', true),
         'portal_url' => rtrim((string) env('SSO_PORTAL_URL'), '/'),

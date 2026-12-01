@@ -234,6 +234,24 @@ class ReportController extends Controller
         ]);
     }
 
+    /** Rekap satu hari pekerjaan dari grup WhatsApp (ditarik dari Aizen, App\Reports\WhatsAppRecap). */
+    public function whatsapp(Request $request): View
+    {
+        Gate::authorize('view-checklists');
+        abort_unless(\App\Reports\WhatsAppRecap::enabled(), 404);
+        $today = CarbonImmutable::today();
+        $date = rescue(fn () => CarbonImmutable::createFromFormat('!Y-m-d', (string) $request->query('tanggal')), null, false) ?? $today->subDay();
+        $date = $date->gt($today) ? $today : $date;
+        $tasks = \App\Models\WhatsAppMessage::whereDate('date', $date)->whereNotNull('kind')->orderBy('sent_at')->get();
+
+        return view('laporan.whatsapp', [
+            'date' => $date,
+            'today' => $today,
+            'tasks' => $tasks,
+            'messages' => \App\Models\WhatsAppMessage::whereDate('date', $date)->count(),
+        ]);
+    }
+
     public function rooms(Request $request): View
     {
         Gate::authorize('view-checklists');

@@ -1,0 +1,111 @@
+<?php
+
+use App\Enums\Role;
+use App\Models\GuestRequest;
+use App\Models\IssueCategory;
+use App\Models\Room;
+use App\Models\RoomIssue;
+use App\Models\WhatsAppMessage;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Http;
+
+const AIZEN_TOKEN = 'rahasia-uji-0123456789abcdef';
+
+beforeEach(function () {
+    config(['services.aizen.url' => 'https://aizen.test', 'services.aizen.token' => AIZEN_TOKEN]);
+    foreach (['1206', '1109', '2217', '1203'] as $i => $number) {
+        Room::create(['number' => $number, 'sort' => $i]);
+    }
+    IssueCategory::firstOrCreate(['name' => 'AC'], ['sort' => 50]);
+    Http::preventStrayRequests();
+});
+
+/** Contoh log grup seperti yang dikirim Aizen (pesan asli grup Room Division). */
+function aizenDay(): array
+{
+    $at = fn (string $time) => Carbon::parse("2026-11-29 $time", 'Asia/Makassar')->timestamp;
+    $m = fn (string $time, string $id, string $name, string $text, ?string $q = null) => array_filter(['t' => $at($time), 'n' => $name, 'p' => '62811000', 'i' => $id, 'q' => $q, 'm' => $text]);
+
+    return ['tanggal' => '2026-11-29', 'zona' => 'Asia/Makassar', 'grup' => [[
+        'id' => '1203abc@g.us', 'label' => 'Room Division', 'messages' => [
+            $m('08:00:00', 'A1', 'Eka FO', '1206 req 2 mineral water *eka'),
+            $m('08:05:00', 'A2', 'Budi', 'copy', 'A1'),
+            $m('08:20:00', 'A3', 'Budi', 'done pak', 'A1'),
+            $m('09:00:00', 'B1', 'Sari', '1109 request 4 mw'),
+            $m('09:10:00', 'B2', 'Komang', '1109 done *komang'),
+            $m('10:00:00', 'C1', 'Eka FO', '2217 AC nya tidak dingin, tamu menunggu di kamar'),
+            $m('10:02:00', 'D1', 'Eka FO', 'Arrival on 02/11/2026 : 6 Nights'),
+            $m('10:03:00', 'D2', 'Budi', 'copy', 'D1'),
+            $m('11:00:00', 'E1', 'Eka FO', '1203 req <script>alert(1)</script> towel'),
+        ],
+    ]]];
+}
+
+it('pulls a day from Aizen and pairs replies and room-number guesses', function () {
+    Http::fake(['aizen.test/*' => Http::response(aizenDay())]);
+
+    $this->artisan('whatsapp:tarik', ['tanggal' => '2026-11-29'])->assertSuccessful()->expectsOutputToContain('9 pesan');
+
+    Http::assertSent(fn ($r) => $r->hasHeader('Authorization', 'Bearer '.AIZEN_TOKEN) && $r['tanggal'] === '2026-11-29');
+    $tasks = WhatsAppMessage::whereNotNull('kind')->orderBy('sent_at')->get()->keyBy('message_id');
+    expect($tasks->keys()->all())->toBe(['A1', 'B1', 'C1', 'E1']);
+
+    // Reply "copy" lalu "done": pasangan pasti.
+    expect($tasks['A1'])->kind->toBe('request')->room->toBe('1206')->claimed_by->toBe('Budi')->done_by->toBe('Budi')->guessed->toBeFalse()
+        ->and($tasks['A1']->claimed_at->format('H:i'))->toBe('08:05')->and($tasks['A1']->done_at->format('H:i'))->toBe('08:20');
+    // "1109 done *komang" tanpa reply: dicocokkan dari kamar = tebakan, nama dari inisial.
+    expect($tasks['B1'])->done_by->toBe('komang')->guessed->toBeTrue();
+    // Kendala tanpa balasan: tetap terbuka. "copy" yang me-reply pesan bukan tugas diabaikan.
+    expect($tasks['C1'])->kind->toBe('issue')->summary->toBe('AC')->claimed_at->toBeNull();
+
+    // Tidak pernah membuat permintaan / kendala sungguhan (hook created = kartu Telegram + push).
+    expect(GuestRequest::count())->toBe(0)->and(RoomIssue::count())->toBe(0);
+});
+
+it('is idempotent when the same day is pulled again', function () {
+    Http::fake(['aizen.test/*' => Http::response(aizenDay())]);
+
+    $this->artisan('whatsapp:tarik', ['tanggal' => '2026-11-29'])->assertSuccessful();
+    $this->artisan('whatsapp:tarik', ['tanggal' => '2026-11-29'])->assertSuccessful();
+
+    expect(WhatsAppMessage::count())->toBe(9)->and(WhatsAppMessage::where('message_id', 'A1')->value('done_by'))->toBe('Budi');
+});
+
+it('fails cleanly on a wrong token without leaking it', function (int $status, string $text) {
+    Http::fake(['aizen.test/*' => Http::response(['error' => 'x'], $status)]);
+
+    $this->artisan('whatsapp:tarik', ['tanggal' => '2026-11-29'])->assertFailed()->expectsOutputToContain($text)->doesntExpectOutputToContain(AIZEN_TOKEN);
+    expect(WhatsAppMessage::count())->toBe(0);
+})->with([[404, 'token salah'], [429, 'terlalu sering'], [500, 'HTTP 500']]);
+
+it('does nothing when the token is empty and rejects bad dates', function () {
+    config(['services.aizen.token' => '']);
+    $this->artisan('whatsapp:tarik')->assertSuccessful()->expectsOutputToContain('dilewati');
+    Http::assertNothingSent();
+
+    config(['services.aizen.token' => AIZEN_TOKEN]);
+    $this->artisan('whatsapp:tarik', ['tanggal' => '29-11-2026'])->assertExitCode(2);
+    $this->artisan('whatsapp:tarik', ['tanggal' => now()->addDays(2)->toDateString()])->assertExitCode(2);
+});
+
+it('shows the daily recap page under Laporan with message text escaped', function () {
+    loggedIn(userWithRole(Role::Admin));
+    $recap = app(\App\Reports\WhatsAppRecap::class);
+    $recap->store('2026-11-29', aizenDay()['grup']);
+    $recap->process('2026-11-29');
+
+    $this->get(route('laporan.whatsapp', ['tanggal' => '2026-11-29']))->assertOk()
+        ->assertSee('Grup WhatsApp')->assertSee('1206')->assertSee('komang')->assertSee('tebakan')->assertSee('Terbuka')
+        ->assertDontSee('<script>alert(1)</script>', false)->assertSee('&lt;script&gt;', false);
+});
+
+it('is not for staff', function () {
+    loggedIn(userWithRole(Role::Staff));
+    $this->get(route('laporan.whatsapp'))->assertForbidden();
+});
+
+it('hides the recap page when the token is empty', function () {
+    config(['services.aizen.token' => '']);
+    loggedIn(userWithRole(Role::Admin));
+    $this->get(route('laporan.whatsapp'))->assertNotFound();
+});
