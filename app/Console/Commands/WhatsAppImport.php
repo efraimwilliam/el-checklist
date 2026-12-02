@@ -52,8 +52,9 @@ class WhatsAppImport extends Command
             $line = rtrim((string) $line, "\r\n");
             if (preg_match($head, $line, $m)) {
                 $flush();
+                // Nama dari ekspor: "~\u{202F}Nama" (bukan kontak tersimpan); trim() biasa memotong byte UTF-8 di tengah, jadi pakai regex.
                 // Baris sistem ("Messages and calls are end-to-end encrypted", "X added you") berpengirim nama grup.
-                $last = str_contains($m[7], 'Room Division Coordination') ? null : ['20'.$m[3].'-'.$m[2].'-'.$m[1], "$m[4]:$m[5]:$m[6]", trim($m[7], " ~\u{200E}"), $m[8]];
+                $last = str_contains($m[7], 'Room Division Coordination') ? null : ['20'.$m[3].'-'.$m[2].'-'.$m[1], "$m[4]:$m[5]:$m[6]", preg_replace('/^[\s\p{Z}\p{Cf}~]+|[\s\p{Z}\p{Cf}]+$/u', '', $m[7]), $m[8]];
             } elseif ($last) {
                 $last[3] .= "\n".$line;
             }
@@ -63,6 +64,8 @@ class WhatsAppImport extends Command
         $total = 0;
         ksort($days);
         foreach ($days as $date => $messages) {
+            // Berkas = sumber penuh hari itu: hasil impor lama grup ini diganti (mis. nama pengirim yang dulu terbaca salah).
+            \App\Models\WhatsAppMessage::where('group_id', $this->option('grup'))->whereDate('date', $date)->where('message_id', 'like', 'impor-%')->delete();
             $total += $recap->store($date, [['id' => $this->option('grup'), 'label' => $label, 'messages' => $messages]]);
             $recap->process($date);
         }

@@ -94,6 +94,8 @@ it('shows the daily recap page under Laporan with message text escaped', functio
     $recap->store('2026-11-29', aizenDay()['grup']);
     $recap->process('2026-11-29');
 
+    $this->get(route('laporan.whatsapp', ['from' => '2026-11-28', 'to' => '2026-11-30']))->assertOk()->assertSee('Waktu')
+        ->assertSee('1206');
     $this->get(route('laporan.whatsapp', ['tanggal' => '2026-11-29']))->assertOk()
         ->assertSee('Grup WhatsApp')->assertSee('1206')->assertSee('komang')->assertSee('tebakan')->assertSee('Terbuka')
         ->assertDontSee('<script>alert(1)</script>', false)->assertSee('&lt;script&gt;', false);
@@ -117,7 +119,7 @@ it('imports a WhatsApp chat export idempotently, joining multi-line messages', f
         '[29/11/26, 08.00.00] eL Front Office/Call Center: 1206 req 2 mineral water',
         'thank youu',
         '*eka',
-        "\u{200E}[29/11/26, 08.20.00] ~ Budi: 1206 Done \u{200E}image omitted",
+        "\u{200E}[29/11/26, 08.20.00] ~\u{202F}Budi: 1206 Done \u{200E}image omitted",
         '[30/11/26, 08.00.00] ~ Budi: 1109 Done',
     ]));
 

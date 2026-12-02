@@ -260,16 +260,20 @@ class ReportController extends Controller
     {
         Gate::authorize('view-checklists');
         abort_unless(\App\Reports\WhatsAppRecap::enabled(), 404);
-        $today = CarbonImmutable::today();
-        $date = rescue(fn () => CarbonImmutable::createFromFormat('!Y-m-d', (string) $request->query('tanggal')), null, false) ?? $today->subDay();
-        $date = $date->gt($today) ? $today : $date;
-        $tasks = \App\Models\WhatsAppMessage::whereDate('date', $date)->whereNotNull('kind')->orderBy('sent_at')->get();
+        // ?tanggal= (tautan lama) = satu hari; selain itu rentang from / to lewat kalender emas, bawaan 7 hari terakhir.
+        if ($request->filled('tanggal')) {
+            $request->query->add(['from' => $request->query('tanggal'), 'to' => $request->query('tanggal')]);
+        }
+        [$from, $to] = DateRange::fromRequest($request, 7, 92);
+        $range = [$from->toDateString(), $to->toDateString()];
+        $tasks = \App\Models\WhatsAppMessage::whereBetween('date', $range)->whereNotNull('kind')->orderBy('sent_at')->get();
 
         return view('laporan.whatsapp', [
-            'date' => $date,
-            'today' => $today,
+            'from' => $from,
+            'to' => $to,
+            'today' => CarbonImmutable::today(),
             'tasks' => $tasks,
-            'messages' => \App\Models\WhatsAppMessage::whereDate('date', $date)->count(),
+            'messages' => \App\Models\WhatsAppMessage::whereBetween('date', $range)->count(),
         ]);
     }
 
