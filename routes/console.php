@@ -32,7 +32,10 @@ Schedule::call(fn () => Cache::forever(SystemHealth::SCHEDULER_CACHE, now()->toI
 Schedule::command('laporan:snapshot')->dailyAt('03:50')->withoutOverlapping();
 
 // Pengingat permintaan tamu yang belum diambil ke grup Telegram (15 / 30 menit).
-Schedule::command('telegram:eskalasi')->everyMinute()->withoutOverlapping();
+// Bot Telegram dimatikan = tanpa token: jadwalnya tidak didaftarkan sama sekali.
+if (filled(config('services.telegram.token'))) {
+    Schedule::command('telegram:eskalasi')->everyMinute()->withoutOverlapping();
+}
 
 // Rekap grup WhatsApp: tarik log kemarin dari Aizen (mati bila AIZEN_EXPORT_TOKEN kosong).
 Schedule::command('whatsapp:tarik')->dailyAt('00:30')->timezone('Asia/Makassar')->withoutOverlapping();

@@ -86,3 +86,14 @@ it('counts recurring issues in the room map report', function () {
     $this->get(route('laporan.rooms', $this->range))->assertOk()->assertSee('Kendala berulang');
     $this->get(route('laporan.room', ['room' => $this->room305->id] + $this->range))->assertOk()->assertSee('Berulang ke-2');
 });
+
+it('lists room issues that are not Done in Masalah & Pending, with the Pending reason', function () {
+    $pending = roomIssue($this, $this->room305, $this->ac, $this->eng, 'tertunda');
+    $pending->updates()->create(['user_id' => $this->admin->id, 'department_id' => $this->eng->id, 'body' => 'Menunggu sparepart kompresor', 'kind' => 'tunda']);
+    roomIssue($this, $this->room412, $this->linen, $this->hk, 'selesai');
+
+    loggedIn($this->admin);
+    $this->get(route('laporan.issues'))->assertOk()
+        ->assertSee('Kendala kamar')->assertSee('Kamar 305')->assertSee('Menunggu sparepart kompresor')
+        ->assertDontSee('Kendala 412');
+});

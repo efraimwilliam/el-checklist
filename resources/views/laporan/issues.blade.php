@@ -6,7 +6,8 @@
         $pendingTotal = collect($ranked)->sum('pending');
         $dateParams = ['from' => $from->toDateString(), 'to' => $to->toDateString()];
         $searchNote = $search ? __('Tidak ada yang cocok dengan “:q”.', ['q' => $search]) : null;
-        $noResults = $search && ! $open && ! $ranked && ! $chronic && ! $reasons;
+        $noResults = $search && ! $open && ! $ranked && ! $chronic && ! $reasons && ! $roomIssues?->count();
+        $issueLabels = \App\Models\RoomIssue::statusLabels();
     @endphp
 
     @include('laporan.partials.head', ['picker' => true, 'heading' => __('Masalah & Pending'), 'action' => route('laporan.issues'), 'keep' => ['department_id' => $departmentId, 'q' => $search]])
@@ -67,7 +68,7 @@
     {{-- Tab: satu bagian tampil sekali supaya halaman tidak memanjang. Tanpa JavaScript semua bagian tetap tampil berurutan. --}}
     <div class="mb-5 overflow-x-auto print:hidden" role="tablist" aria-label="{{ __('Bagian laporan') }}">
         <div class="flex gap-2 pb-1">
-            @foreach ([['terbuka', __('Masalah terbuka'), $openCount], ['bermasalah', __('Tugas bermasalah'), count($ranked)], ['berulang', __('Pending berulang'), count($chronic)], ['peta', __('Peta panas'), null], ['alasan', __('Alasan Pending'), count($reasons)]] as [$key, $label, $total])
+            @foreach ([['terbuka', __('Masalah terbuka'), $openCount], ...($roomIssues === null ? [] : [['kendala', __('Kendala kamar'), $roomIssues->count()]]), ['bermasalah', __('Tugas bermasalah'), count($ranked)], ['berulang', __('Pending berulang'), count($chronic)], ['peta', __('Peta panas'), null], ['alasan', __('Alasan Pending'), count($reasons)]] as [$key, $label, $total])
                 <a href="#{{ $key }}" role="tab" data-tab="{{ $key }}" class="shrink-0 rounded-full border border-slate-200 bg-white px-4 py-1.5 text-sm text-slate-700 hover:border-amber-300 hover:bg-amber-50">{{ $label }}@if ($total !== null) <span class="ml-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs tabular-nums text-slate-600">{{ $total }}</span>@endif</a>
             @endforeach
         </div>
@@ -129,6 +130,42 @@
             </div>
         @endforelse
     </section>
+
+    {{-- 1b. Kendala kamar / lokasi lain yang belum Done (dicatat di menu Kendala) --}}
+    @if ($roomIssues !== null)
+    <section id="kendala" data-tab-panel="kendala" class="card mb-6 overflow-hidden">
+        <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 p-5">
+            <div>
+                <h2 class="text-section">{{ __('Kendala kamar') }}</h2>
+                <p class="mt-1 text-sm text-slate-500">{{ __('Kendala yang belum Done, mendesak dan tertua dulu, tanpa batas tanggal.') }}</p>
+            </div>
+            <a class="btn-secondary print:hidden" href="{{ route('kamar.issues.index', ['catat' => 1]) }}">{{ __('+ Catat kendala') }}</a>
+        </div>
+        @forelse ($roomIssues as $roomIssue)
+            <a href="{{ route('kamar.issues.show', $roomIssue) }}" class="block border-b border-slate-100 p-5 last:border-0 hover:bg-gold-50">
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                    <div class="min-w-0">
+                        <p class="font-medium text-slate-900">{{ $roomIssue->placeTitle() }} · {{ $roomIssue->category?->name ?? __('Tanpa kategori') }}</p>
+                        <p class="mt-0.5 text-sm text-slate-500">{{ $roomIssue->department?->name }} · {{ __('dicatat') }} {{ $roomIssue->created_at->translatedFormat('d M Y H:i') }} · {{ (int) $roomIssue->created_at->diffInDays(now()) }} {{ __('hari') }}@if ($roomIssue->claimer) · {{ __('diambil') }} {{ $roomIssue->claimer->name() }}@endif</p>
+                    </div>
+                    <div class="flex shrink-0 gap-1.5">
+                        @if ($roomIssue->priority === 'mendesak')<span class="rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-medium text-rose-700">{{ __('Mendesak') }}</span>@endif
+                        <x-ui.badge :tone="$roomIssue->status === 'tertunda' ? 'pending' : ($roomIssue->status === 'dikerjakan' ? 'ongoing' : 'neutral')">{{ $issueLabels[$roomIssue->status] ?? $roomIssue->status }}</x-ui.badge>
+                    </div>
+                </div>
+                @if ($roomIssue->description)<p class="mt-2 text-sm text-slate-700">{{ \Illuminate\Support\Str::limit($roomIssue->description, 200) }}</p>@endif
+                @if ($roomIssue->status === 'tertunda' && $roomIssue->updates->first()?->body)
+                    <p class="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900"><span class="font-medium">{{ __('Alasan Pending') }}:</span> {{ $roomIssue->updates->first()->body }}</p>
+                @endif
+            </a>
+        @empty
+            <div class="p-8 text-center">
+                <p class="font-medium text-slate-800">{{ __('Tidak ada kendala terbuka.') }}</p>
+                <p class="mt-1 text-sm text-slate-500">{{ $searchNote ?? __('Semua kendala pada filter ini sudah Done.') }}</p>
+            </div>
+        @endforelse
+    </section>
+    @endif
 
     {{-- 2. Tugas bermasalah: tugas mana yang paling sering bermasalah --}}
     <section id="bermasalah" data-tab-panel="bermasalah" class="card mb-6 overflow-hidden">

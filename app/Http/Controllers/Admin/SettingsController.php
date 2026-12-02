@@ -84,6 +84,7 @@ class SettingsController extends Controller
     public function updateTelegram(Request $request, ChecklistSettings $settings): RedirectResponse
     {
         Gate::authorize('manage-access');
+        abort_if(blank(config('services.telegram.token')), 404);
         $data = $request->validate(['help_video' => ['nullable', 'string', 'max:300', 'regex:~^https://((www|m)\.)?(youtube\.com|youtu\.be)/\S+$~i']], [
             'help_video.regex' => __('Isi tautan YouTube (https://youtu.be/... atau https://www.youtube.com/...).'),
         ]);

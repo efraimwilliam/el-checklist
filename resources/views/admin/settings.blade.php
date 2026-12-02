@@ -37,12 +37,12 @@
                     {{ __('Ketik bebas di obrolan') }}
                 </a>
             @endcan
-            @can('manage-access')
+            @if (filled(config('services.telegram.token')) && auth()->user()->can('manage-access'))
                 <a href="#telegram" data-tab-link="telegram" class="flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 3L2 11l7 3 3 7 4-6 6-12z"/></svg>
                     {{ __('Bot Telegram') }}
                 </a>
-            @endcan
+            @endif
             @can('manage-access')
                 <a href="#aturan" data-tab-link="aturan" class="flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
@@ -184,7 +184,7 @@
                     </form>
                 </section>
             @endcan
-            @can('manage-access')
+            @if (filled(config('services.telegram.token')) && auth()->user()->can('manage-access'))
                 <section id="telegram" data-tab-panel class="p-6 sm:p-8">
                     <h2 class="text-section">{{ __('Bot Telegram') }}</h2>
                     <form method="POST" action="{{ route('admin.settings.telegram.update') }}" class="mt-4 space-y-4">
@@ -199,7 +199,7 @@
                         </div>
                     </form>
                 </section>
-            @endcan
+            @endif
             @can('manage-access')
                 <section id="aturan" data-tab-panel class="p-6 sm:p-8">
                     <form method="POST" action="{{ route('admin.settings.rules.update') }}">

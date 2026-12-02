@@ -16,6 +16,7 @@ use App\Reports\RoomReport;
 use App\Reports\RequestReport;
 use App\Models\IssueCategory;
 use App\Models\Room;
+use App\Models\RoomIssue;
 use App\Reports\ReportService;
 use App\Support\DateRange;
 use Carbon\CarbonImmutable;
@@ -59,6 +60,25 @@ class ReportController extends Controller
     }
 
     /** Tab Masalah & Pending: peringkat tugas bermasalah, Pending berulang, peta panas, alasan Pending. */
+    /**
+     * Kendala (kamar / lokasi lain) yang belum Done, tertua dulu, untuk Masalah & Pending. Tidak dibatasi rentang tanggal:
+     * yang masih terbuka tetap tampil. Null bila fitur Kendala mati / tidak boleh. Hak lihat sama dengan menu Kendala.
+     */
+    private function openRoomIssues($user, array $ids, ?int $departmentId, ?string $search)
+    {
+        if (! Gate::allows('room-issues')) {
+            return null;
+        }
+        $like = $search ? '%'.addcslashes($search, '%_\\').'%' : null;
+
+        return RoomIssue::visibleTo($user)->where('status', '!=', RoomIssue::STATUS_DONE)
+            ->whereIn('assigned_department_id', $departmentId ? [$departmentId] : $ids)
+            ->when($like, fn ($q) => $q->where(fn ($w) => $w->where('description', 'like', $like)->orWhere('location', 'like', $like)
+                ->orWhereHas('room', fn ($r) => $r->where('number', 'like', $like))->orWhereHas('category', fn ($c) => $c->where('name', 'like', $like))))
+            ->with(['room', 'category', 'department', 'claimer.employee', 'updates' => fn ($u) => $u->where('kind', 'tunda')->latest('id')])
+            ->orderByRaw("priority = 'mendesak' desc")->oldest()->limit(100)->get();
+    }
+
     public function issues(Request $request): View
     {
         Gate::authorize('view-checklists');
@@ -83,6 +103,7 @@ class ReportController extends Controller
             'chronic' => $this->issues->chronic($ids, $range, $departmentId, $search),
             'heatmap' => $this->issues->heatmap($ids, $range),
             'reasons' => $this->issues->reasons($ids, $range, $departmentId, $search),
+            'roomIssues' => $this->openRoomIssues($user, $ids, $departmentId, $search),
             'streak' => IssueService::CHRONIC_STREAK,
             'count' => IssueService::CHRONIC_COUNT,
         ]);
