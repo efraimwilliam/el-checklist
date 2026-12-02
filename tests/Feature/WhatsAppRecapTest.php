@@ -109,3 +109,24 @@ it('hides the recap page when the token is empty', function () {
     loggedIn(userWithRole(Role::Admin));
     $this->get(route('laporan.whatsapp'))->assertNotFound();
 });
+
+it('imports a WhatsApp chat export idempotently, joining multi-line messages', function () {
+    $file = tempnam(sys_get_temp_dir(), 'wa');
+    file_put_contents($file, implode("\n", [
+        "[16/02/26, 09.58.52] eL Sanur - Room Division Coordination: \u{200E}Messages and calls are end-to-end encrypted.",
+        '[29/11/26, 08.00.00] eL Front Office/Call Center: 1206 req 2 mineral water',
+        'thank youu',
+        '*eka',
+        "\u{200E}[29/11/26, 08.20.00] ~ Budi: 1206 Done \u{200E}image omitted",
+        '[30/11/26, 08.00.00] ~ Budi: 1109 Done',
+    ]));
+
+    foreach ([1, 2] as $_) {
+        $this->artisan('whatsapp:impor', ['berkas' => $file, '--sampai' => '2026-11-29'])->assertSuccessful()->expectsOutputToContain('1 hari, 2 pesan');
+    }
+
+    expect(WhatsAppMessage::count())->toBe(2);
+    expect(WhatsAppMessage::where('room', '1206')->first())->summary->toBe('2× Air mineral')->done_by->toBe('Budi')->guessed->toBeTrue();
+    expect(WhatsAppMessage::where('body', 'like', '%thank youu%')->exists())->toBeTrue();
+    unlink($file);
+});

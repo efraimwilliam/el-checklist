@@ -699,6 +699,9 @@ Laporan > **Grup WhatsApp**: permintaan / kendala yang ditulis di grup WA kerja,
 
 Saran: batasi path `/api/ekspor/*` di Cloudflare (WAF) hanya untuk IP publik hotel.
 
+Data lama (sebelum Aizen mencatat): di WhatsApp, Ekspor chat > Tanpa media, ekstrak `_chat.txt`, salin ke server (mis. `scp`), lalu di `/var/www/checklist`:
+`sudo -u www-data php artisan whatsapp:impor /tmp/_chat.txt --dari=2026-11-01` (sampai kemarin; aman diulang). Tanpa reply di ekspor, pasangan Copy / Done hanya terbaca bila menyebut nomor kamar.
+
 ## 13b. Menerbitkan aplikasi Android versi baru
 
 Aplikasi di HP mengecek versi terbaru saat dibuka dan menawarkan **Perbarui** (staff cukup menekan Perbarui lalu Instal; data dan login tetap).
