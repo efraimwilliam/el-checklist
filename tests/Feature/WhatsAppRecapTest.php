@@ -181,4 +181,11 @@ it('purges imported WhatsApp messages only, or everything with --semua', functio
 
     $this->artisan('whatsapp:hapus', ['--ya' => true, '--semua' => true])->assertSuccessful();
     expect(WhatsAppMessage::count())->toBe(0);
+
+    $recap->store('2026-11-29', aizenDay()['grup']);
+    $recap->process('2026-11-29');
+    $this->artisan('whatsapp:hapus', ['--ya' => true, '--semua' => true])->assertSuccessful();
+    expect(GuestRequest::count())->toBe(3); // pesan saja
+    $this->artisan('whatsapp:hapus', ['--ya' => true, '--resmi' => true])->assertSuccessful();
+    expect(GuestRequest::count())->toBe(0)->and(RoomIssue::count())->toBe(0);
 });
