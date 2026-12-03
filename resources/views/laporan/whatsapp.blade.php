@@ -63,7 +63,7 @@
                     <thead class="bg-gold-50 text-left text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">
                         <tr>
                             <th class="{{ $th }}">{{ $multiDay ? __('Waktu') : __('Jam') }}</th><th class="{{ $th }}">{{ __('Kamar') }}</th><th class="{{ $th }}">{{ __('Isi') }}</th>
-                            <th class="{{ $th }}">{{ __('Pelapor') }}</th><th class="{{ $th }}">{{ __('Diambil') }}</th><th class="{{ $th }}">{{ __('Selesai') }}</th>
+                            <th class="{{ $th }}">{{ __('Pelapor') }}</th><th class="{{ $th }}">{{ __('Penanganan') }}</th>
                             <th class="{{ $th }} text-right">{{ __('Durasi') }}</th><th class="{{ $th }}">{{ __('Status') }}</th>
                         </tr>
                     </thead>
@@ -78,8 +78,15 @@
                                     @if ($task->group_label)<p class="mt-0.5 text-xs text-slate-400">{{ $task->group_label }}</p>@endif
                                 </td>
                                 <td class="{{ $th }}">{{ $who($task) }}</td>
-                                <td class="{{ $th }}">@if ($task->claimed_at){{ $task->claimed_by ?? '—' }} <span class="tabular-nums text-slate-500">{{ $task->claimed_at->format('H:i') }}</span>@else — @endif</td>
-                                <td class="{{ $th }}">@if ($task->done_at){{ $task->done_by ?? '—' }} <span class="tabular-nums text-slate-500">{{ $task->done_at->format('H:i') }}</span>@else — @endif</td>
+                                <td class="{{ $th }}">
+                                    {{-- Satu nama bila yang mengambil = yang menyelesaikan (umumnya); selain itu dua baris. --}}
+                                    @if (! $task->claimed_at)—
+                                    @elseif ($task->done_at && $task->done_by === $task->claimed_by)<span class="font-medium text-slate-900">{{ $task->done_by ?? '—' }}</span>
+                                        <span class="block text-xs tabular-nums text-slate-500">{{ __('ambil') }} {{ $task->claimed_at->format('H:i') }} · {{ __('selesai') }} {{ $task->done_at->format('H:i') }}</span>
+                                    @else<span class="font-medium text-slate-900">{{ $task->claimed_by ?? '—' }}</span> <span class="text-xs tabular-nums text-slate-500">{{ __('ambil') }} {{ $task->claimed_at->format('H:i') }}</span>
+                                        @if ($task->done_at)<span class="block"><span class="font-medium text-slate-900">{{ $task->done_by ?? '—' }}</span> <span class="text-xs tabular-nums text-slate-500">{{ __('selesai') }} {{ $task->done_at->format('H:i') }}</span></span>@endif
+                                    @endif
+                                </td>
                                 <td class="{{ $th }} whitespace-nowrap text-right tabular-nums">{{ $duration($task->sent_at, $task->done_at) }}</td>
                                 <td class="{{ $th }} whitespace-nowrap">
                                     @if ($task->done_at)<x-ui.badge tone="done">{{ __('Selesai') }}</x-ui.badge>

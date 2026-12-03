@@ -102,7 +102,8 @@ class WhatsAppRecap
         $reads = [];
         foreach ($messages as $message) {
             $message->fill(['kind' => null, 'room' => null, 'summary' => null, 'claimed_by' => null, 'claimed_at' => null, 'done_by' => null, 'done_at' => null, 'guessed' => false]);
-            $read = $this->reader->read($message->body);
+            // Reaksi emoji ke pesan lain ('[Reaction: 🔥 to AC2E79...]') bukan pesan kerja; ID-nya bisa terbaca sebagai 'AC' + nomor kamar.
+            $read = str_starts_with($message->body, '[Reaction:') ? ['type' => null] : $this->reader->read($message->body);
             if (in_array($read['type'], ['request', 'issue'], true)) {
                 $reads[$message->id] = $read;
                 $message->fill(['kind' => $read['type'], 'room' => $read['room_number'], 'summary' => mb_substr($this->summary($read), 0, 200)]);
@@ -112,6 +113,9 @@ class WhatsAppRecap
         $tasks = $messages->whereNotNull('kind');
         $byId = $tasks->keyBy(fn ($m) => $m->group_id.'|'.$m->message_id);
         foreach ($messages->whereNull('kind') as $reply) {
+            if (str_starts_with($reply->body, '[Reaction:')) {
+                continue;
+            }
             preg_match_all(self::ROOM, $reply->body, $found);
             $action = $this->reader->replyAction(preg_replace(self::ROOM, ' ', $reply->body));
             if (! $action) {

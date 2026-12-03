@@ -162,8 +162,10 @@ it('never guesses a copy / done that has neither a reply nor a room number', fun
         $m('18:27:00', 'X3', 'Aji', 'Copy'),
         $m('18:50:00', 'X4', 'Aji', 'Done'),
         $m('19:00:00', 'X5', 'Budi', 'Done'),
+        $m('19:01:00', 'R1', 'Aji', '[Reaction: 🔥 to AC2E79BF57D1EE9D56DB7FACD1206BC7C]'),
     ]]]);
     $recap->process('2026-11-29');
+    expect(WhatsAppMessage::where('message_id', 'R1')->value('kind'))->toBeNull(); // reaksi emoji bukan tugas
 
     $task = WhatsAppMessage::where('message_id', 'X1')->first();
     expect($task)->kind->toBe('issue')->claimed_at->toBeNull()->done_at->toBeNull()->guessed->toBeFalse();
