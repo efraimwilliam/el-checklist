@@ -54,6 +54,7 @@ class WhatsAppRecap
 
         $count = $this->store($date, $response->json('grup'));
         $this->process($date);
+        \Illuminate\Support\Facades\Cache::forever('whatsapp.last_pull', now()->timestamp);
 
         return $count;
     }

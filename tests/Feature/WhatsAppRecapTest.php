@@ -192,3 +192,23 @@ it('purges imported WhatsApp messages only, or everything with --semua', functio
     $this->artisan('whatsapp:hapus', ['--ya' => true, '--resmi' => true])->assertSuccessful();
     expect(GuestRequest::count())->toBe(0)->and(RoomIssue::count())->toBe(0);
 });
+
+it('syncs now from the report page, limited to once per 20 seconds, and shows Aizen errors', function () {
+    loggedIn(userWithRole(Role::Admin));
+    Http::fake(['aizen.test/*' => Http::sequence()->push(aizenDay())->push([], 404)]);
+
+    $this->post(route('laporan.whatsapp.sync'))->assertRedirect()->assertSessionHas('status');
+    Http::assertSent(fn ($r) => $r['tanggal'] === now()->toDateString());
+    expect(WhatsAppMessage::count())->toBe(9);
+
+    $this->post(route('laporan.whatsapp.sync'))->assertSessionHasErrors('sync'); // terlalu cepat
+
+    \Illuminate\Support\Facades\Cache::forget('whatsapp.sync.lock');
+    $this->post(route('laporan.whatsapp.sync'))->assertSessionHasErrors('sync');
+    $this->get(route('laporan.whatsapp'))->assertSee('Sinkron sekarang');
+});
+
+it('does not let staff sync', function () {
+    loggedIn(userWithRole(Role::Staff));
+    $this->post(route('laporan.whatsapp.sync'))->assertForbidden();
+});

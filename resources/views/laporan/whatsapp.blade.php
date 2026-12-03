@@ -22,7 +22,15 @@
             <h1 class="text-page">{{ __('Grup WhatsApp') }}</h1>
             <p class="text-sm text-slate-500">{{ __('Permintaan dan kendala yang ditulis di grup kerja, dibaca otomatis dari log Aizen.') }}</p>
         </div>
-        <form method="GET" action="{{ route('laporan.whatsapp') }}" class="print:hidden">
+        <div class="flex flex-wrap items-center gap-3 print:hidden">
+        <form method="POST" action="{{ route('laporan.whatsapp.sync') }}" class="text-right">
+            @csrf
+            <x-ui.button variant="secondary">{{ __('Sinkron sekarang') }}</x-ui.button>
+            <?php $lastPull = \Illuminate\Support\Facades\Cache::get('whatsapp.last_pull'); ?>
+            <p class="mt-1 text-xs text-slate-500">{{ $lastPull ? __('Terakhir: :t', ['t' => \Illuminate\Support\Carbon::createFromTimestamp($lastPull, config('app.timezone'))->translatedFormat('d M H:i')]) : __('Belum pernah disinkron.') }}</p>
+            @error('sync')<p class="mt-1 text-xs text-rose-700">{{ $message }}</p>@enderror
+        </form>
+        <form method="GET" action="{{ route('laporan.whatsapp') }}">
             <div class="relative w-max max-w-full" data-range-field data-max="{{ $today->toDateString() }}">
                 <input type="hidden" name="from" value="{{ $from->toDateString() }}" data-range-from>
                 <input type="hidden" name="to" value="{{ $to->toDateString() }}" data-range-to>
@@ -30,6 +38,7 @@
                 <div class="cal-panel hidden" data-range-panel role="dialog" aria-label="{{ __('Pilih rentang tanggal') }}"></div>
             </div>
         </form>
+        </div>
     </div>
 
     @if ($tasks->isEmpty())
@@ -161,7 +170,7 @@
         {{-- Panel samping: gaya sebaris supaya tidak bergantung pada CSS yang perlu dibangun ulang. --}}
         <div data-wa-backdrop hidden style="position:fixed;inset:0;z-index:60;background:rgba(15,23,42,.35)"></div>
         <aside data-wa-panel hidden aria-label="{{ __('Detail pesan') }}" style="position:fixed;top:0;right:0;bottom:0;z-index:61;width:min(30rem,100vw);overflow-y:auto;background:#fff;box-shadow:-12px 0 32px rgba(15,23,42,.18);padding:1.25rem">
-            <button type="button" data-wa-close class="btn-ghost btn-sm" style="float:right">{{ __('Tutup') }}</button>
+            <button type="button" data-wa-close class="btn-ghost btn-sm" style="float:right" aria-label="{{ __('Tutup') }}" title="{{ __('Tutup') }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
             <div data-wa-body style="clear:both;padding-top:.5rem"></div>
         </aside>
         <script>

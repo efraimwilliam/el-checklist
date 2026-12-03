@@ -286,6 +286,23 @@ class ReportController extends Controller
         ]);
     }
 
+    /** Tarik log hari ini dari Aizen sekarang juga (tanpa menunggu tarikan terjadwal 00.30). Dibatasi satu kali per 20 detik untuk semua pengguna. */
+    public function syncWhatsapp(): RedirectResponse
+    {
+        Gate::authorize('view-checklists');
+        abort_unless(\App\Reports\WhatsAppRecap::enabled(), 404);
+        if (! \Illuminate\Support\Facades\Cache::add('whatsapp.sync.lock', 1, 20)) {
+            return back()->withErrors(['sync' => __('Sinkron baru saja dijalankan. Tunggu beberapa detik.')]);
+        }
+        try {
+            $count = app(\App\Reports\WhatsAppRecap::class)->pull(CarbonImmutable::today()->toDateString());
+        } catch (\RuntimeException $e) {
+            return back()->withErrors(['sync' => $e->getMessage()]);
+        }
+
+        return back()->with('status', __('Sinkron selesai: :n pesan hari ini diterima dari Aizen.', ['n' => $count]));
+    }
+
     public function rooms(Request $request): View
     {
         Gate::authorize('view-checklists');
