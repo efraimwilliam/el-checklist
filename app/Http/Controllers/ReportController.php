@@ -277,7 +277,7 @@ class ReportController extends Controller
             ->groupBy(fn ($r) => \Illuminate\Support\Str::before($r->source_ref, '#'));
 
         return view('laporan.whatsapp', [
-            'replies' => $replies, 'refs' => $refs, 'issues' => $issues, 'requests' => $requests,
+            'replies' => $replies, 'refs' => $refs, 'issues' => $issues, 'requests' => $requests, 'canClose' => self::canCloseWhatsapp($request->user()),
             'from' => $from,
             'to' => $to,
             'today' => CarbonImmutable::today(),
@@ -301,6 +301,30 @@ class ReportController extends Controller
         }
 
         return back()->with('status', __('Sinkron selesai: :n pesan hari ini diterima dari Aizen.', ['n' => $count]));
+    }
+
+    /** Siapa yang boleh "Tandai selesai" tugas dari grup: Administrator / HR semua, HOD bila departemen tujuannya ia pegang. */
+    public static function canCloseWhatsapp(\App\Models\User $user, ?int $departmentId = null): bool
+    {
+        return in_array($user->role, [\App\Enums\Role::Admin, \App\Enums\Role::Hr], true)
+            || ($user->role === \App\Enums\Role::Hod && ($departmentId === null || in_array($departmentId, $user->issueDepartmentIds(), true)));
+    }
+
+    /** Tandai selesai tanpa konfirmasi grup: baris resmi hasil salinan pesan ini ditutup dengan completion = manual (jamnya tidak dihitung di durasi). */
+    public function closeWhatsapp(Request $request, \App\Models\WhatsAppMessage $whatsappMessage): RedirectResponse
+    {
+        Gate::authorize('view-checklists');
+        $ref = sha1($whatsappMessage->group_id.'|'.$whatsappMessage->message_id);
+        $records = collect([RoomIssue::firstWhere('source_ref', $ref)])->filter()
+            ->merge(\App\Models\GuestRequest::where('source_ref', 'like', $ref.'#%')->get())
+            ->reject->isDone();
+        abort_if($records->isEmpty(), 404);
+        abort_unless($records->every(fn ($r) => self::canCloseWhatsapp($request->user(), $r->assigned_department_id)), 403);
+        foreach ($records as $record) {
+            $record->forceFill(['status' => $record::STATUS_DONE, 'completion' => 'manual', 'completed_at' => now(), 'completed_by' => $request->user()->id, 'completer_name' => null])->save();
+        }
+
+        return back()->with('status', __('Ditandai selesai tanpa konfirmasi grup.'));
     }
 
     public function rooms(Request $request): View

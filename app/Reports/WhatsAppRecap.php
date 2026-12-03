@@ -183,11 +183,11 @@ class WhatsAppRecap
 
     private function advance(RoomIssue|GuestRequest $record, WhatsAppMessage $task, string $claimed, string $done): void
     {
-        if ($task->guessed || $record->status === $done) {
+        if ($task->guessed || ($record->status === $done && ($record->completion === null || ! $task->done_at))) {
             return;
         }
         if ($task->done_at) {
-            $record->forceFill(['status' => $done, 'completed_at' => $task->done_at, 'completer_name' => $task->done_by, 'claimed_at' => $record->claimed_at ?? $task->claimed_at ?? $task->done_at, 'claimer_name' => $record->claimer_name ?? $task->claimed_by ?? $task->done_by]);
+            $record->forceFill(['status' => $done, 'completed_at' => $task->done_at, 'completer_name' => $task->done_by, 'completion' => null, 'completed_by' => null, 'claimed_at' => $record->claimed_at ?? $task->claimed_at ?? $task->done_at, 'claimer_name' => $record->claimer_name ?? $task->claimed_by ?? $task->done_by]);
         } elseif ($task->claimed_at && $record->status === 'baru') {
             $record->forceFill(['status' => $claimed, 'claimed_at' => $task->claimed_at, 'claimer_name' => $task->claimed_by]);
         }

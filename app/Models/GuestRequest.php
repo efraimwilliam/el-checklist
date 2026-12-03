@@ -20,13 +20,20 @@ class GuestRequest extends Model
 
     public const PRIORITIES = ['biasa', 'mendesak'];
 
+    /** Dari grup WhatsApp: diambil tanpa kabar selesai = "Menunggu konfirmasi" sesudah 2 jam, ditutup sistem sesudah 24 jam. */
+    public const CONFIRM_AFTER_HOURS = 2;
+
+    public const AUTO_CLOSE_HOURS = 24;
+
+    public const CLAIMED_STATUS = self::STATUS_CLAIMED;
+
     /** Jenis permintaan ada di tabel guest_request_kinds (App\Requests\RequestKinds), diatur di Kamus ketik bebas. */
     public static function kinds(): \App\Requests\RequestKinds
     {
         return app(\App\Requests\RequestKinds::class);
     }
 
-    protected $fillable = ['room_id', 'kind', 'item_name', 'quantity', 'note', 'priority', 'source', 'requested_by', 'assigned_department_id', 'status', 'claimed_by', 'claimed_at', 'completed_by', 'completed_at', 'source_ref', 'reporter_name', 'claimer_name', 'completer_name'];
+    protected $fillable = ['room_id', 'kind', 'item_name', 'quantity', 'note', 'priority', 'source', 'requested_by', 'assigned_department_id', 'status', 'claimed_by', 'claimed_at', 'completed_by', 'completed_at', 'source_ref', 'reporter_name', 'claimer_name', 'completer_name', 'completion'];
 
     protected function casts(): array
     {
@@ -103,10 +110,17 @@ class GuestRequest extends Model
         return $this->claimed_at ? (int) round($this->created_at->diffInSeconds($this->claimed_at) / 60) : null;
     }
 
-    /** Menit dari dicatat sampai selesai (null bila belum). */
+    /** Menit dari dicatat sampai selesai (null bila belum, atau bila selesainya tidak dikonfirmasi: jamnya bukan jam kerja sebenarnya). */
     public function minutesToDone(): ?int
     {
-        return $this->completed_at ? (int) round($this->created_at->diffInSeconds($this->completed_at) / 60) : null;
+        return $this->completed_at && $this->completion === null ? (int) round($this->created_at->diffInSeconds($this->completed_at) / 60) : null;
+    }
+
+    /** Sudah diambil (dari grup WhatsApp) tapi belum ada kabar selesai lebih dari CONFIRM_AFTER_HOURS. */
+    public function awaitingConfirmation(): bool
+    {
+        return $this->source === 'whatsapp' && $this->status === self::CLAIMED_STATUS && $this->claimed_at !== null
+            && $this->claimed_at->lte(now()->subHours(self::CONFIRM_AFTER_HOURS));
     }
 
     /** Tujuannya departemen pengguna (HOD: departemen yang dipegang). */

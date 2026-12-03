@@ -50,6 +50,7 @@
                         <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-sm font-medium text-slate-800">{{ $item->label() }}</span>
                         @if ($item->priority === 'mendesak')<span class="rounded-full bg-rose-600 px-2.5 py-0.5 text-xs font-semibold text-white">{{ __('Mendesak') }}</span>@endif
                         <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $tones[$item->status] }}">{{ $labels[$item->status] }}</span>
+                        @include('partials.completion-chip', ['record' => $item])
                     </p>
                     @if ($item->note)<p class="mt-1 text-sm text-slate-700">{{ $item->note }}</p>@endif
                     <p class="mt-1 text-xs text-slate-500">

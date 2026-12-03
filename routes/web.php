@@ -145,6 +145,8 @@ Route::middleware(['auth', EnsureActiveSession::class, VerifySsoSession::class])
     Route::get('/isi', [FillController::class, 'create'])->name('fill.create');
     Route::get('/checklist/atur', [FillController::class, 'assign'])->name('fill.assign');
     Route::post('/laporan/whatsapp/sinkron', [ReportController::class, 'syncWhatsapp'])->name('laporan.whatsapp.sync');
+    Route::post('/laporan/whatsapp/{whatsappMessage}/selesai', [ReportController::class, 'closeWhatsapp'])->whereNumber('whatsappMessage')->name('laporan.whatsapp.close');
+    Route::post('/laporan/whatsapp/sinkron', [ReportController::class, 'syncWhatsapp'])->name('laporan.whatsapp.sync');
     Route::delete('/checklist/atur/rencana', [PlanController::class, 'destroyDay'])->name('fill.plan.destroy-day');
     Route::post('/checklist/atur/mulai', [PlanController::class, 'start'])->name('fill.plan.start');
     Route::delete('/checklists/{checklist}/rencana', [PlanController::class, 'destroy'])->name('checklists.plan.destroy');

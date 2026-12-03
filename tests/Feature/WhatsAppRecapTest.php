@@ -212,3 +212,54 @@ it('does not let staff sync', function () {
     loggedIn(userWithRole(Role::Staff));
     $this->post(route('laporan.whatsapp.sync'))->assertForbidden();
 });
+
+it('marks taken-but-unconfirmed WhatsApp tasks as waiting, then auto-closes them, and a real done replaces it', function () {
+    Http::fake(['aizen.test/*' => Http::response(aizenDay())]);
+    $this->travelTo(Carbon::parse('2026-11-29 11:00', 'Asia/Makassar'));
+    $recap = app(\App\Reports\WhatsAppRecap::class);
+    $day = aizenDay();
+    $day['grup'][0]['messages'][] = ['t' => Carbon::parse('2026-11-29 10:05', 'Asia/Makassar')->timestamp, 'n' => 'Aji', 'i' => 'C2', 'q' => 'C1', 'm' => 'copy'];
+    $recap->store('2026-11-29', $day['grup']);
+    $recap->process('2026-11-29');
+    $issue = RoomIssue::first();
+    expect($issue)->status->toBe('dikerjakan')->and($issue->awaitingConfirmation())->toBeFalse();
+
+    $this->travelTo(Carbon::parse('2026-11-30 11:00', 'Asia/Makassar'));
+    expect($issue->fresh()->awaitingConfirmation())->toBeTrue();
+    $this->artisan('whatsapp:tutup-otomatis')->assertSuccessful()->expectsOutputToContain('0 permintaan');
+
+    $this->travelTo(Carbon::parse('2026-12-01 11:00', 'Asia/Makassar'));
+    $this->artisan('whatsapp:tutup-otomatis')->assertSuccessful();
+    $issue->refresh();
+    expect($issue)->status->toBe('selesai')->completion->toBe('auto')->and($issue->completed_at->format('Y-m-d H:i'))->toBe('2026-12-01 10:05');
+
+    // Kabar selesai sungguhan dari grup mengganti tutup otomatis.
+    $day['grup'][0]['messages'][] = ['t' => Carbon::parse('2026-11-29 12:00', 'Asia/Makassar')->timestamp, 'n' => 'Aji', 'i' => 'C3', 'q' => 'C1', 'm' => 'done'];
+    $recap->store('2026-11-29', $day['grup']);
+    $recap->process('2026-11-29');
+    expect($issue->fresh())->completion->toBeNull()->completer_name->toBe('Aji');
+});
+
+it('lets HR mark a WhatsApp task done without group confirmation', function () {
+    $recap = app(\App\Reports\WhatsAppRecap::class);
+    $recap->store('2026-11-29', aizenDay()['grup']);
+    $recap->process('2026-11-29');
+    $message = WhatsAppMessage::where('message_id', 'C1')->first();
+
+    $hr = userWithRole(Role::Hr);
+    loggedIn($hr);
+    $this->get(route('laporan.whatsapp', ['tanggal' => '2026-11-29']))->assertSee('Tandai selesai');
+    $this->post(route('laporan.whatsapp.close', $message))->assertRedirect();
+    expect(RoomIssue::first())->status->toBe('selesai')->completion->toBe('manual')->completed_by->toBe($hr->id);
+    $this->post(route('laporan.whatsapp.close', $message))->assertNotFound(); // sudah selesai
+    $this->get(route('kamar.issues.index', ['status' => 'selesai']))->assertSee('Ditandai selesai manual');
+});
+
+it('does not let GM mark a WhatsApp task done', function () {
+    $recap = app(\App\Reports\WhatsAppRecap::class);
+    $recap->store('2026-11-29', aizenDay()['grup']);
+    $recap->process('2026-11-29');
+    loggedIn(userWithRole(Role::Gm));
+    $this->get(route('laporan.whatsapp', ['tanggal' => '2026-11-29']))->assertDontSee('Tandai selesai');
+    $this->post(route('laporan.whatsapp.close', WhatsAppMessage::where('message_id', 'C1')->first()))->assertForbidden();
+});

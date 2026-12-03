@@ -98,9 +98,11 @@
                                 </td>
                                 <td class="{{ $th }} whitespace-nowrap text-right tabular-nums">{{ $duration($task->sent_at, $task->done_at) }}</td>
                                 <td class="{{ $th }} whitespace-nowrap">
-                                    @if ($task->done_at)<x-ui.badge tone="done">{{ __('Selesai') }}</x-ui.badge>
+                                    <?php $record = $issues->get($refs[$task->id]) ?? $requests->get($refs[$task->id])?->first(); ?>
+                                    @if ($task->done_at || $record?->isDone())<x-ui.badge tone="done">{{ __('Selesai') }}</x-ui.badge>
                                     @elseif ($task->claimed_at)<x-ui.badge tone="ongoing">{{ __('Diambil') }}</x-ui.badge>
                                     @else<x-ui.badge tone="pending">{{ __('Terbuka') }}</x-ui.badge>@endif
+                                    @if ($record)<span class="mt-1 block">@include('partials.completion-chip', ['record' => $record])</span>@endif
                                     @if ($task->guessed)<span class="ml-1 text-xs text-amber-800" title="{{ __('Dicocokkan dari nomor kamar, bukan dari balasan (reply).') }}">{{ __('tebakan') }}</span>@endif
                                 </td>
                             </tr>
@@ -154,14 +156,22 @@
 
                 <h3 class="mt-5 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{{ __('Tercatat di sistem') }}</h3>
                 @if ($issue)
-                    <p class="mt-2 text-sm text-slate-700">{{ __('Kendala') }} #{{ $issue->id }} · {{ \App\Models\RoomIssue::statusLabels()[$issue->status] ?? $issue->status }}
+                    <p class="mt-2 text-sm text-slate-700">{{ __('Kendala') }} #{{ $issue->id }} · {{ \App\Models\RoomIssue::statusLabels()[$issue->status] ?? $issue->status }} @include('partials.completion-chip', ['record' => $issue])
                         @can('view', $issue) · <a class="font-medium text-gold-800 underline" href="{{ route('kamar.issues.show', $issue) }}">{{ __('Buka kendala') }}</a>@endcan</p>
                 @elseif ($official->isNotEmpty())
                     <ul class="mt-2 text-sm text-slate-700">
-                        @foreach ($official as $request)<li>{{ $request->label() }} · {{ \App\Models\GuestRequest::statusLabels()[$request->status] ?? $request->status }}</li>@endforeach
+                        @foreach ($official as $request)<li>{{ $request->label() }} · {{ \App\Models\GuestRequest::statusLabels()[$request->status] ?? $request->status }} @include('partials.completion-chip', ['record' => $request])</li>@endforeach
                     </ul>
                     @can('guest-requests')<a class="mt-1 inline-block text-sm font-medium text-gold-800 underline" href="{{ route('permintaan.index') }}">{{ __('Buka Permintaan tamu') }}</a>@endcan
-                @else
+                @endif
+                @if ($canClose && collect([$issue])->filter()->merge($official)->contains(fn ($r) => ! $r->isDone()))
+                    <form method="POST" action="{{ route('laporan.whatsapp.close', $task->id) }}" class="mt-4" data-confirm-title="{{ __('Tandai selesai?') }}"
+                        data-confirm="{{ __('Belum ada kabar selesai di grup. Tugas ditandai selesai atas nama Anda (tanpa konfirmasi grup) dan jamnya tidak dihitung di durasi.') }}" data-confirm-ok="{{ __('Tandai selesai') }}" data-confirm-tone="primary">
+                        @csrf
+                        <x-ui.button variant="secondary" size="sm">{{ __('Tandai selesai') }}</x-ui.button>
+                    </form>
+                @endif
+                @if (! $issue && $official->isEmpty())
                     <p class="mt-2 text-sm text-slate-500">{{ __('Belum tercatat di Kendala / Permintaan (di luar tanggal sinkron, kamar tidak dikenal, atau fitur mati).') }}</p>
                 @endif
             </template>

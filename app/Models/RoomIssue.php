@@ -30,12 +30,19 @@ class RoomIssue extends Model
     /** Kendala dengan kategori yang sama di kamar yang sama dalam jangka ini dianggap berulang ("berulang ke-N"). */
     public const RECURRENCE_DAYS = 30;
 
+    /** Dari grup WhatsApp: diambil tanpa kabar selesai = "Menunggu konfirmasi" sesudah 1 hari, ditutup sistem sesudah 2 hari (kendala Pending tidak). */
+    public const CONFIRM_AFTER_HOURS = 24;
+
+    public const AUTO_CLOSE_HOURS = 48;
+
+    public const CLAIMED_STATUS = self::STATUS_WORKING;
+
     public const PRIORITIES = ['biasa', 'mendesak'];
 
     /** Saran lokasi selain kamar (selain yang pernah dipakai); lokasi tetap boleh diketik bebas. */
     public const SUGGESTED_LOCATIONS = ['Lobby', 'Restoran', 'Lounge bar', 'Kolam renang', 'Spa', 'Gym', 'Koridor', 'Tangga', 'Area parkir', 'Taman', 'Ruang meeting', 'Dapur', 'Area staff', 'Toilet umum'];
 
-    protected $fillable = ['room_id', 'location', 'category_id', 'source', 'description', 'priority', 'recurrence', 'reported_by', 'assigned_department_id', 'assigned_position_id', 'assigned_employee_id', 'claimed_by', 'claimed_at', 'status', 'completed_at', 'completed_by', 'source_ref', 'reporter_name', 'claimer_name', 'completer_name'];
+    protected $fillable = ['room_id', 'location', 'category_id', 'source', 'description', 'priority', 'recurrence', 'reported_by', 'assigned_department_id', 'assigned_position_id', 'assigned_employee_id', 'claimed_by', 'claimed_at', 'status', 'completed_at', 'completed_by', 'source_ref', 'reporter_name', 'claimer_name', 'completer_name', 'completion'];
 
     protected function casts(): array
     {
@@ -210,6 +217,13 @@ class RoomIssue extends Model
         }
 
         return static::atPlace($roomId, $location)->where('category_id', $categoryId)->where('status', '!=', self::STATUS_DONE)->latest('id')->first();
+    }
+
+    /** Sudah diambil (dari grup WhatsApp) tapi belum ada kabar selesai lebih dari CONFIRM_AFTER_HOURS. */
+    public function awaitingConfirmation(): bool
+    {
+        return $this->source === 'whatsapp' && $this->status === self::CLAIMED_STATUS && $this->claimed_at !== null
+            && $this->claimed_at->lte(now()->subHours(self::CONFIRM_AFTER_HOURS));
     }
 
     public function isDone(): bool

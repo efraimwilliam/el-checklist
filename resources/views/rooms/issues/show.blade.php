@@ -56,6 +56,7 @@
     <div class="mt-4">
         <div class="flex flex-wrap items-center gap-1.5">
             <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $tones[$issue->status] }}">{{ $labels[$issue->status] }}</span>
+            @include('partials.completion-chip', ['record' => $issue])
             @if ($issue->priority === 'mendesak')<span class="rounded-full bg-rose-600 px-2.5 py-0.5 text-xs font-semibold text-white">{{ __('Mendesak') }}</span>@endif
             @if ($issue->recurrence > 1)<span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900">{{ __('Berulang ke-:n', ['n' => $issue->recurrence]) }}</span>@endif
             <span class="text-xs text-slate-400">#{{ $issue->id }}</span>

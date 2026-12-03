@@ -55,7 +55,7 @@ class RequestReport
             'taken' => $items->count(),
             'done' => $items->where('status', GuestRequest::STATUS_DONE)->count(),
             'claim' => $avg($claims($items)),
-            'work' => $avg($items->filter(fn ($r) => $r->claimed_at && $r->completed_at)->map(fn ($r) => (int) round($r->claimed_at->diffInSeconds($r->completed_at) / 60))->values()),
+            'work' => $avg($items->filter(fn ($r) => $r->claimed_at && $r->completed_at && $r->completion === null)->map(fn ($r) => (int) round($r->claimed_at->diffInSeconds($r->completed_at) / 60))->values()),
         ])->sortByDesc('taken')->values()->all();
 
         $byDepartment = $rows->groupBy(fn (GuestRequest $r) => $r->assigned_department_id ?? 0)->map(fn (Collection $items) => [

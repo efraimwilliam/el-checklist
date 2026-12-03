@@ -536,7 +536,7 @@ class RoomIssueController extends Controller
 
         DB::transaction(function () use ($request, $issue) {
             $this->log($request, $issue, __('Dibuka kembali.'), 'catatan');
-            $issue->update(['status' => RoomIssue::STATUS_WORKING, 'completed_at' => null, 'completed_by' => null]);
+            $issue->update(['status' => RoomIssue::STATUS_WORKING, 'completed_at' => null, 'completed_by' => null, 'completion' => null]);
         });
 
         return redirect()->route('kamar.issues.show', $issue)->with('status', __('Kendala dibuka kembali.'));

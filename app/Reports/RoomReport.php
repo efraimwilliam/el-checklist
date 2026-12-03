@@ -48,7 +48,7 @@ class RoomReport
             ];
         });
 
-        $done = $issues->filter(fn ($i) => $i->completed_at !== null);
+        $done = $issues->filter(fn ($i) => $i->completed_at !== null && $i->completion === null); // tanpa yang ditutup sistem / manual
         $avg = $done->isEmpty() ? null : round($done->avg(fn ($i) => $i->created_at->diffInMinutes($i->completed_at)) / 60, 1);
 
         return [

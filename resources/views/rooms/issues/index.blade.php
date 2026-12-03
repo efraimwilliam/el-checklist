@@ -72,6 +72,7 @@
                         @if ($issue->category)<span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-700">{{ $issue->category->name }}</span>@endif
                         @if ($issue->recurrence > 1)<span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900">{{ __('Berulang ke-:n', ['n' => $issue->recurrence]) }}</span>@endif
                         @if ($issue->priority === 'mendesak')<span class="rounded-full bg-rose-600 px-2.5 py-0.5 text-xs font-semibold text-white">{{ __('Mendesak') }}</span>@endif
+                        @include('partials.completion-chip', ['record' => $issue])
                         @if ($forMe)<span class="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-rose-700 ring-1 ring-rose-200">{{ $forMeLabel }}</span>@endif
                     </p>
                     <p class="mt-1 text-sm text-slate-700">{{ \Illuminate\Support\Str::limit($issue->description, 140) }}</p>
