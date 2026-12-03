@@ -268,7 +268,16 @@ class ReportController extends Controller
         $range = [$from->toDateString(), $to->toDateString()];
         $tasks = \App\Models\WhatsAppMessage::whereBetween('date', $range)->whereNotNull('kind')->orderBy('sent_at')->get();
 
+        // Panel detail: balasan yang pasti (reply) pada tiap tugas + baris resmi hasil salinannya (kunci source_ref = sha1 grup + ID pesan).
+        $replies = \App\Models\WhatsAppMessage::whereBetween('date', $range)->whereIn('reply_to', $tasks->pluck('message_id'))->orderBy('sent_at')->get()
+            ->groupBy(fn ($m) => $m->group_id.'|'.$m->reply_to);
+        $refs = $tasks->mapWithKeys(fn ($t) => [$t->id => sha1($t->group_id.'|'.$t->message_id)]);
+        $issues = \App\Models\RoomIssue::whereIn('source_ref', $refs->values())->get()->keyBy('source_ref');
+        $requests = \App\Models\GuestRequest::whereIn(\Illuminate\Support\Facades\DB::raw("SUBSTRING_INDEX(source_ref, '#', 1)"), $refs->values())->get()
+            ->groupBy(fn ($r) => \Illuminate\Support\Str::before($r->source_ref, '#'));
+
         return view('laporan.whatsapp', [
+            'replies' => $replies, 'refs' => $refs, 'issues' => $issues, 'requests' => $requests,
             'from' => $from,
             'to' => $to,
             'today' => CarbonImmutable::today(),

@@ -69,7 +69,7 @@
                     </thead>
                     <tbody class="divide-y divide-slate-100">
                         @foreach ($tasks as $task)
-                            <tr class="align-top">
+                            <tr class="cursor-pointer align-top hover:bg-gold-50" data-wa-row="{{ $task->id }}" tabindex="0" role="button" aria-label="{{ __('Lihat detail') }}">
                                 <td class="{{ $th }} whitespace-nowrap tabular-nums">@if ($multiDay)<span class="block text-xs text-slate-500">{{ $task->sent_at->translatedFormat('D, d M') }}</span>@endif{{ $task->sent_at->format('H:i') }}</td>
                                 <td class="{{ $th }} font-semibold tabular-nums">{{ $task->room }}</td>
                                 <td class="{{ $th }} min-w-64">
@@ -101,5 +101,88 @@
             </div>
         </section>
         <p class="mt-3 text-xs text-slate-500">{{ __('Durasi = dari pesan permintaan sampai "done". "Tebakan" = balasan tanpa reply yang dicocokkan dari nomor kamar pada hari yang sama; periksa bila ragu.') }}</p>
+        @foreach ($tasks as $task)
+            @php
+                $ref = $refs[$task->id];
+                $thread = $replies->get($task->group_id.'|'.$task->message_id, collect());
+                $issue = $issues->get($ref);
+                $official = $requests->get($ref, collect());
+                $minutes = fn ($a, $b) => $b ? $duration($a, $b) : '—';
+            @endphp
+            <template data-wa-detail="{{ $task->id }}">
+                <p class="text-xs text-slate-500">{{ $task->kind === 'issue' ? __('Kendala') : __('Permintaan') }} · {{ __('Kamar') }} {{ $task->room }}</p>
+                <h2 class="mt-1 font-display text-xl text-slate-900">{{ $task->summary ?: '—' }}</h2>
+                <div class="mt-2">
+                    @if ($task->done_at)<x-ui.badge tone="done">{{ __('Selesai') }}</x-ui.badge>
+                    @elseif ($task->claimed_at)<x-ui.badge tone="ongoing">{{ __('Diambil') }}</x-ui.badge>
+                    @else<x-ui.badge tone="pending">{{ __('Terbuka') }}</x-ui.badge>@endif
+                    @if ($task->guessed)<span class="ml-1 text-xs text-amber-800">{{ __('tebakan dari nomor kamar') }}</span>@endif
+                </div>
+
+                <h3 class="mt-5 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{{ __('Pesan asli') }}</h3>
+                <div class="mt-2 rounded-xl bg-gold-50 p-3 text-sm">
+                    <p class="text-xs text-slate-500"><span class="font-medium text-slate-700">{{ $task->sender ?? '—' }}</span> · {{ $task->sent_at->translatedFormat('D, d M Y H:i') }}@if ($task->group_label) · {{ $task->group_label }}@endif</p>
+                    <p class="mt-1 whitespace-pre-line break-words text-slate-900">{{ $task->body }}</p>
+                </div>
+
+                <h3 class="mt-5 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{{ __('Penanganan') }}</h3>
+                <dl class="mt-2 grid grid-cols-2 gap-3 text-sm">
+                    <div><dt class="text-xs text-slate-500">{{ __('Diambil') }}</dt><dd class="font-medium text-slate-900">{{ $task->claimed_at ? ($task->claimed_by ?? '—').' · '.$task->claimed_at->format('H:i') : '—' }}</dd></div>
+                    <div><dt class="text-xs text-slate-500">{{ __('Selesai') }}</dt><dd class="font-medium text-slate-900">{{ $task->done_at ? ($task->done_by ?? '—').' · '.$task->done_at->format('H:i') : '—' }}</dd></div>
+                    <div><dt class="text-xs text-slate-500">{{ __('Respons (sampai diambil)') }}</dt><dd class="font-medium text-slate-900">{{ $minutes($task->sent_at, $task->claimed_at) }}</dd></div>
+                    <div><dt class="text-xs text-slate-500">{{ __('Total sampai selesai') }}</dt><dd class="font-medium text-slate-900">{{ $minutes($task->sent_at, $task->done_at) }}</dd></div>
+                </dl>
+
+                <h3 class="mt-5 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{{ __('Balasan di grup') }}</h3>
+                @forelse ($thread as $reply)
+                    <div class="mt-2 rounded-xl border border-slate-200 p-3 text-sm">
+                        <p class="text-xs text-slate-500"><span class="font-medium text-slate-700">{{ $reply->sender ?? '—' }}</span> · {{ $reply->sent_at->format('H:i') }}</p>
+                        <p class="mt-1 whitespace-pre-line break-words text-slate-900">{{ $reply->body }}</p>
+                    </div>
+                @empty
+                    <p class="mt-2 text-sm text-slate-500">{{ $task->done_at ? __('Penyelesaian ditulis tanpa Reply (dicocokkan dari nomor kamar).') : __('Belum ada balasan (Reply) pada pesan ini.') }}</p>
+                @endforelse
+
+                <h3 class="mt-5 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{{ __('Tercatat di sistem') }}</h3>
+                @if ($issue)
+                    <p class="mt-2 text-sm text-slate-700">{{ __('Kendala') }} #{{ $issue->id }} · {{ \App\Models\RoomIssue::statusLabels()[$issue->status] ?? $issue->status }}
+                        @can('view', $issue) · <a class="font-medium text-gold-800 underline" href="{{ route('kamar.issues.show', $issue) }}">{{ __('Buka kendala') }}</a>@endcan</p>
+                @elseif ($official->isNotEmpty())
+                    <ul class="mt-2 text-sm text-slate-700">
+                        @foreach ($official as $request)<li>{{ $request->label() }} · {{ \App\Models\GuestRequest::statusLabels()[$request->status] ?? $request->status }}</li>@endforeach
+                    </ul>
+                    @can('guest-requests')<a class="mt-1 inline-block text-sm font-medium text-gold-800 underline" href="{{ route('permintaan.index') }}">{{ __('Buka Permintaan tamu') }}</a>@endcan
+                @else
+                    <p class="mt-2 text-sm text-slate-500">{{ __('Belum tercatat di Kendala / Permintaan (di luar tanggal sinkron, kamar tidak dikenal, atau fitur mati).') }}</p>
+                @endif
+            </template>
+        @endforeach
+
+        {{-- Panel samping: gaya sebaris supaya tidak bergantung pada CSS yang perlu dibangun ulang. --}}
+        <div data-wa-backdrop hidden style="position:fixed;inset:0;z-index:60;background:rgba(15,23,42,.35)"></div>
+        <aside data-wa-panel hidden aria-label="{{ __('Detail pesan') }}" style="position:fixed;top:0;right:0;bottom:0;z-index:61;width:min(30rem,100vw);overflow-y:auto;background:#fff;box-shadow:-12px 0 32px rgba(15,23,42,.18);padding:1.25rem">
+            <button type="button" data-wa-close class="btn-ghost btn-sm" style="float:right">{{ __('Tutup') }}</button>
+            <div data-wa-body style="clear:both;padding-top:.5rem"></div>
+        </aside>
+        <script>
+            (() => {
+                const panel = document.querySelector('[data-wa-panel]'), back = document.querySelector('[data-wa-backdrop]'), body = panel.querySelector('[data-wa-body]');
+                const close = () => { panel.hidden = back.hidden = true; };
+                const open = (id) => {
+                    const tpl = document.querySelector('template[data-wa-detail="' + id + '"]');
+                    if (!tpl) return;
+                    body.replaceChildren(tpl.content.cloneNode(true));
+                    panel.hidden = back.hidden = false;
+                    panel.scrollTop = 0;
+                };
+                document.querySelectorAll('[data-wa-row]').forEach((row) => {
+                    row.addEventListener('click', () => open(row.dataset.waRow));
+                    row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(row.dataset.waRow); } });
+                });
+                back.addEventListener('click', close);
+                panel.querySelector('[data-wa-close]').addEventListener('click', close);
+                document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+            })();
+        </script>
     @endif
 </x-app-layout>
