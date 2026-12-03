@@ -132,3 +132,33 @@ it('imports a WhatsApp chat export idempotently, joining multi-line messages', f
     expect(WhatsAppMessage::where('body', 'like', '%thank youu%')->exists())->toBeTrue();
     unlink($file);
 });
+
+it('never guesses a copy / done that has neither a reply nor a room number', function () {
+    $at = fn (string $time) => Carbon::parse("2026-11-29 $time", 'Asia/Makassar')->timestamp;
+    $m = fn (string $time, string $id, string $name, string $text) => ['t' => $at($time), 'n' => $name, 'i' => $id, 'm' => $text];
+    $recap = app(\App\Reports\WhatsAppRecap::class);
+    $recap->store('2026-11-29', [['id' => 'g@g.us', 'label' => 'RD', 'messages' => [
+        $m('18:25:00', 'X1', 'FO', 'Team dibantu check AC 1206, guest report it is not working *galih'),
+        $m('18:27:00', 'X3', 'Aji', 'Copy'),
+        $m('18:50:00', 'X4', 'Aji', 'Done'),
+        $m('19:00:00', 'X5', 'Budi', 'Done'),
+    ]]]);
+    $recap->process('2026-11-29');
+
+    $task = WhatsAppMessage::where('message_id', 'X1')->first();
+    expect($task)->kind->toBe('issue')->claimed_at->toBeNull()->done_at->toBeNull()->guessed->toBeFalse();
+});
+
+it('purges imported WhatsApp messages only, or everything with --semua', function () {
+    $recap = app(\App\Reports\WhatsAppRecap::class);
+    $recap->store('2026-11-29', [['id' => 'g@g.us', 'label' => 'RD', 'messages' => [
+        ['t' => 1795000000, 'n' => 'FO', 'i' => 'impor-abc-1', 'm' => '1206 req 2 mw'],
+        ['t' => 1795000100, 'n' => 'FO', 'i' => 'A1', 'm' => '1109 req 2 mw'],
+    ]]]);
+
+    $this->artisan('whatsapp:hapus', ['--ya' => true])->assertSuccessful();
+    expect(WhatsAppMessage::pluck('message_id')->all())->toBe(['A1']);
+
+    $this->artisan('whatsapp:hapus', ['--ya' => true, '--semua' => true])->assertSuccessful();
+    expect(WhatsAppMessage::count())->toBe(0);
+});
