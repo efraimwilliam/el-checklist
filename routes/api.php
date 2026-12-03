@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Api\AizenController;
+use App\Http\Middleware\EnsureAizenSignature;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BoardController;
 use App\Http\Controllers\Api\ChatController as AppChatController;
@@ -87,4 +89,14 @@ Route::prefix('v1/app')->group(function () {
         Route::post('/permintaan/{guestRequest}/lepas', [GuestRequestController::class, 'release'])->whereNumber('guestRequest');
         Route::delete('/permintaan/{guestRequest}', [GuestRequestController::class, 'destroy'])->whereNumber('guestRequest');
     });
+});
+
+// Bot AIZEN (WhatsApp): API BACA-SAJA, ditandatangani HMAC dengan AIZEN_API_SECRET (kosong = mati, semua 404). Hanya ringkasan, tanpa deskripsi kendala.
+Route::middleware([EnsureAizenSignature::class, 'throttle:60,1'])->prefix('v1/aizen')->group(function () {
+    Route::get('/katalog', [AizenController::class, 'katalog'])->name('api.aizen.katalog');
+    Route::get('/ringkasan', [AizenController::class, 'ringkasan'])->name('api.aizen.ringkasan');
+    Route::get('/terbuka', [AizenController::class, 'terbuka'])->name('api.aizen.terbuka');
+    Route::get('/checklist', [AizenController::class, 'checklist'])->name('api.aizen.checklist');
+    Route::get('/kamar', [AizenController::class, 'kamar'])->name('api.aizen.kamar');
+    Route::get('/tertinggal', [AizenController::class, 'tertinggal'])->name('api.aizen.tertinggal');
 });
