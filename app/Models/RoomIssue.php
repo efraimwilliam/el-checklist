@@ -35,7 +35,7 @@ class RoomIssue extends Model
     /** Saran lokasi selain kamar (selain yang pernah dipakai); lokasi tetap boleh diketik bebas. */
     public const SUGGESTED_LOCATIONS = ['Lobby', 'Restoran', 'Lounge bar', 'Kolam renang', 'Spa', 'Gym', 'Koridor', 'Tangga', 'Area parkir', 'Taman', 'Ruang meeting', 'Dapur', 'Area staff', 'Toilet umum'];
 
-    protected $fillable = ['room_id', 'location', 'category_id', 'source', 'description', 'priority', 'recurrence', 'reported_by', 'assigned_department_id', 'assigned_position_id', 'assigned_employee_id', 'claimed_by', 'claimed_at', 'status', 'completed_at', 'completed_by'];
+    protected $fillable = ['room_id', 'location', 'category_id', 'source', 'description', 'priority', 'recurrence', 'reported_by', 'assigned_department_id', 'assigned_position_id', 'assigned_employee_id', 'claimed_by', 'claimed_at', 'status', 'completed_at', 'completed_by', 'source_ref', 'reporter_name', 'claimer_name', 'completer_name'];
 
     protected function casts(): array
     {
@@ -53,6 +53,12 @@ class RoomIssue extends Model
     public static function sourceLabels(): array
     {
         return ['tamu' => __('Laporan tamu'), 'staff' => __('Ditemukan staff'), 'inspeksi' => __('Inspeksi')];
+    }
+
+    /** Nama sumber untuk tampilan; 'whatsapp' hanya dibuat sistem (bukan pilihan di form). */
+    public function sourceName(): string
+    {
+        return $this->source === 'whatsapp' ? 'WhatsApp' : (self::sourceLabels()[$this->source] ?? (string) $this->source);
     }
 
     public function room(): BelongsTo

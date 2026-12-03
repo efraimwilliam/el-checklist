@@ -79,14 +79,30 @@ class AppServiceProvider extends ServiceProvider
         // Notifikasi aplikasi Android (Firebase) untuk kendala / permintaan baru, dikirim sesudah jawaban (lihat AppPushNotifier).
         $this->app->bind(AppPushSender::class, FcmSender::class);
         $this->app->scoped(AppPushNotifier::class);
-        RoomIssue::created(fn (RoomIssue $issue) => app(AppPushNotifier::class)->queue('kendala', $issue->id));
-        GuestRequest::created(fn (GuestRequest $request) => app(AppPushNotifier::class)->queue('permintaan', $request->id));
+        RoomIssue::created(function (RoomIssue $issue) {
+            if ($issue->source !== 'whatsapp') { // tanpa return: jawaban false menghentikan pendengar berikutnya
+                app(AppPushNotifier::class)->queue('kendala', $issue->id);
+            }
+        });
+        GuestRequest::created(function (GuestRequest $request) {
+            if ($request->source !== 'whatsapp') { // tanpa return: jawaban false menghentikan pendengar berikutnya
+                app(AppPushNotifier::class)->queue('permintaan', $request->id);
+            }
+        });
         // Chronology Report (laporan kejadian tamu): semua pengguna berakses boleh membuat; hak per laporan ada di ChronologyReportPolicy.
         Gate::define('chronology-reports', fn (User $user) => $user->canUseApp() && $feature('chronology'));
         Gate::policy(ChronologyReport::class, ChronologyReportPolicy::class);
         // Kartu di grup Telegram (bila bot dikonfigurasi): satu kartu per permintaan / kendala baru, diperbarui tempat statusnya berubah.
-        RoomIssue::created(fn (RoomIssue $issue) => app(\App\Telegram\TelegramNotifier::class)->post($issue));
-        GuestRequest::created(fn (GuestRequest $request) => app(\App\Telegram\TelegramNotifier::class)->post($request));
+        RoomIssue::created(function (RoomIssue $issue) {
+            if ($issue->source !== 'whatsapp') { // tanpa return: jawaban false menghentikan pendengar berikutnya
+                app(\App\Telegram\TelegramNotifier::class)->post($issue);
+            }
+        });
+        GuestRequest::created(function (GuestRequest $request) {
+            if ($request->source !== 'whatsapp') { // tanpa return: jawaban false menghentikan pendengar berikutnya
+                app(\App\Telegram\TelegramNotifier::class)->post($request);
+            }
+        });
         \App\Models\LostItem::created(fn (\App\Models\LostItem $item) => app(\App\Telegram\TelegramNotifier::class)->post($item));
         // Obrolan pekerjaan: hanya bila Administrator menyalakannya (Pengaturan); hak per percakapan ada di ChatThreadPolicy.
         Gate::define('chat', fn (User $user) => $user->canUseApp() && $feature('obrolan'));

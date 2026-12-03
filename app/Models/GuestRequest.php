@@ -26,7 +26,7 @@ class GuestRequest extends Model
         return app(\App\Requests\RequestKinds::class);
     }
 
-    protected $fillable = ['room_id', 'kind', 'item_name', 'quantity', 'note', 'priority', 'source', 'requested_by', 'assigned_department_id', 'status', 'claimed_by', 'claimed_at', 'completed_by', 'completed_at'];
+    protected $fillable = ['room_id', 'kind', 'item_name', 'quantity', 'note', 'priority', 'source', 'requested_by', 'assigned_department_id', 'status', 'claimed_by', 'claimed_at', 'completed_by', 'completed_at', 'source_ref', 'reporter_name', 'claimer_name', 'completer_name'];
 
     protected function casts(): array
     {

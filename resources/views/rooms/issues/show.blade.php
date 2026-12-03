@@ -90,10 +90,10 @@
         </ol>
 
         <dl class="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-slate-100 pt-4 text-sm sm:grid-cols-4">
-            <div><dt class="text-xs text-slate-500">{{ __('Sumber') }}</dt><dd class="font-medium text-slate-800">{{ $sources[$issue->source] ?? $issue->source }}</dd></div>
-            <div><dt class="text-xs text-slate-500">{{ __('Dicatat oleh') }}</dt><dd class="truncate font-medium text-slate-800">{{ $issue->reporter?->employee?->name ?? '—' }}</dd></div>
+            <div><dt class="text-xs text-slate-500">{{ __('Sumber') }}</dt><dd class="font-medium text-slate-800">{{ $issue->sourceName() }}</dd></div>
+            <div><dt class="text-xs text-slate-500">{{ __('Dicatat oleh') }}</dt><dd class="truncate font-medium text-slate-800">{{ $issue->reporter?->employee?->name ?? $issue->reporter_name ?? '—' }}</dd></div>
             <div><dt class="text-xs text-slate-500">{{ __('Diteruskan ke') }} ({{ __($issue->targetKind()) }})</dt><dd class="font-medium text-slate-800">{{ $issue->targetLabel() }}</dd></div>
-            <div><dt class="text-xs text-slate-500">{{ __('Ditangani') }}</dt><dd class="truncate font-medium text-slate-800">{{ $issue->claimer?->name() ?? '—' }}</dd></div>
+            <div><dt class="text-xs text-slate-500">{{ __('Ditangani') }}</dt><dd class="truncate font-medium text-slate-800">{{ $issue->claimer?->name() ?? $issue->claimer_name ?? '—' }}</dd></div>
         </dl>
     </section>
 

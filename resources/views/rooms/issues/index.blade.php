@@ -76,9 +76,9 @@
                     </p>
                     <p class="mt-1 text-sm text-slate-700">{{ \Illuminate\Support\Str::limit($issue->description, 140) }}</p>
                     <p class="mt-1 text-xs text-slate-500">
-                        {{ $issue->created_at->translatedFormat('d M Y H:i') }} · {{ $issue->reporter?->employee?->name ?? __('Pengguna dihapus') }}
+                        {{ $issue->created_at->translatedFormat('d M Y H:i') }} · {{ $issue->reporter?->employee?->name ?? $issue->reporter_name ?? __('Pengguna dihapus') }}@if ($issue->source === 'whatsapp') <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">WhatsApp</span>@endif
                         · {{ $issue->targetLabel() }}
-                        @if ($issue->claimer) · <span class="font-medium text-sky-800">{{ __('Diambil') }} {{ $issue->claimer->name() }}</span>@elseif (! $issue->isDone()) · {{ __('Belum diambil') }}@endif
+                        @if ($issue->claimer || $issue->claimer_name) · <span class="font-medium text-sky-800">{{ __('Diambil') }} {{ $issue->claimer?->name() ?? $issue->claimer_name }}</span>@elseif (! $issue->isDone()) · {{ __('Belum diambil') }}@endif
                     </p>
                 </div>
                 <span class="shrink-0 rounded-full px-3 py-1 text-xs font-semibold {{ $tones[$issue->status] }}">{{ $labels[$issue->status] }}</span>

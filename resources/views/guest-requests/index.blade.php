@@ -53,9 +53,9 @@
                     </p>
                     @if ($item->note)<p class="mt-1 text-sm text-slate-700">{{ $item->note }}</p>@endif
                     <p class="mt-1 text-xs text-slate-500">
-                        {{ $item->created_at->translatedFormat('d M H:i') }} · {{ $item->requester?->employee?->name ?? __('Pengguna dihapus') }} · {{ $item->department?->name ?? __('Belum ditugaskan') }}
+                        {{ $item->created_at->translatedFormat('d M H:i') }} · {{ $item->requester?->employee?->name ?? $item->reporter_name ?? __('Pengguna dihapus') }}@if ($item->source === 'whatsapp') <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">WhatsApp</span>@endif · {{ $item->department?->name ?? __('Belum ditugaskan') }}
                         @if ($waiting !== null) · <span class="font-medium {{ $waiting >= 30 ? 'text-rose-700' : ($waiting >= 15 ? 'text-amber-800' : '') }}">{{ __('menunggu :n mnt', ['n' => $waiting]) }}</span>@endif
-                        @if ($item->claimer) · {{ __('Diambil') }} {{ $item->claimer->name() }}@if ($item->minutesToClaim() !== null) ({{ $item->minutesToClaim() }} {{ __('mnt') }})@endif @endif
+                        @if ($item->claimer || $item->claimer_name) · {{ __('Diambil') }} {{ $item->claimer?->name() ?? $item->claimer_name }}@if ($item->minutesToClaim() !== null) ({{ $item->minutesToClaim() }} {{ __('mnt') }})@endif @endif
                         @if ($item->completed_at) · {{ __('selesai dalam :n mnt', ['n' => $item->minutesToDone()]) }}@endif
                     </p>
                 </div>

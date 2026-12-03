@@ -46,6 +46,8 @@ return [
     'aizen' => [
         'url' => rtrim((string) env('AIZEN_URL'), '/'),
         'token' => env('AIZEN_EXPORT_TOKEN'),
+        // Pesan grup WhatsApp baru masuk ke Kendala / Permintaan resmi mulai tanggal ini (Y-m-d).
+        'sync_from' => env('AIZEN_SYNC_FROM', '2026-11-01'),
     ],
 
     'sso' => [

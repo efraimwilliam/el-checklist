@@ -58,8 +58,28 @@ it('pulls a day from Aizen and pairs replies and room-number guesses', function 
     // Kendala tanpa balasan: tetap terbuka. "copy" yang me-reply pesan bukan tugas diabaikan.
     expect($tasks['C1'])->kind->toBe('issue')->summary->toBe('AC')->claimed_at->toBeNull();
 
-    // Tidak pernah membuat permintaan / kendala sungguhan (hook created = kartu Telegram + push).
-    expect(GuestRequest::count())->toBe(0)->and(RoomIssue::count())->toBe(0);
+    // Tugas disalin ke tabel resmi bersumber WhatsApp; hanya pasangan pasti (reply) mengisi pengambil / penyelesai.
+    $request = GuestRequest::where('room_id', Room::where('number', '1206')->value('id'))->first();
+    expect($request)->source->toBe('whatsapp')->status->toBe('selesai')->reporter_name->toBe('eka')->claimer_name->toBe('Budi')->completer_name->toBe('Budi');
+    expect($request->created_at->format('H:i'))->toBe('08:00')->and($request->minutesToDone())->toBe(20);
+    expect(GuestRequest::where('room_id', Room::where('number', '1109')->value('id'))->value('status'))->toBe('baru'); // tebakan tidak dipakai
+    expect(RoomIssue::first())->source->toBe('whatsapp')->status->toBe('baru')->and(RoomIssue::count())->toBe(1)->and(GuestRequest::count())->toBe(3);
+});
+
+it('syncs idempotently, mutes push and ignores days before the sync date', function () {
+    $recap = app(\App\Reports\WhatsAppRecap::class);
+
+    foreach ([1, 2] as $_) {
+        $recap->store('2026-11-29', aizenDay()['grup']);
+        $recap->process('2026-11-29');
+    }
+    expect(GuestRequest::count())->toBe(3)->and(RoomIssue::count())->toBe(1);
+    $queued = (new \ReflectionProperty(\App\Push\AppPushNotifier::class, 'queued'))->getValue(app(\App\Push\AppPushNotifier::class));
+    expect($queued)->toBe(['kendala' => [], 'permintaan' => []]);
+
+    config(['services.aizen.sync_from' => '2026-12-01']);
+    $recap->process('2026-11-29');
+    expect(GuestRequest::count())->toBe(3);
 });
 
 it('is idempotent when the same day is pulled again', function () {

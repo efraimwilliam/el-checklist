@@ -3,6 +3,8 @@
 namespace App\Reports;
 
 use App\Chat\QuickEntry;
+use App\Models\GuestRequest;
+use App\Models\RoomIssue;
 use App\Models\WhatsAppMessage;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Carbon;
@@ -97,10 +99,12 @@ class WhatsAppRecap
     public function process(string $date): void
     {
         $messages = WhatsAppMessage::whereDate('date', $date)->orderBy('sent_at')->orderBy('id')->get();
+        $reads = [];
         foreach ($messages as $message) {
             $message->fill(['kind' => null, 'room' => null, 'summary' => null, 'claimed_by' => null, 'claimed_at' => null, 'done_by' => null, 'done_at' => null, 'guessed' => false]);
             $read = $this->reader->read($message->body);
             if (in_array($read['type'], ['request', 'issue'], true)) {
+                $reads[$message->id] = $read;
                 $message->fill(['kind' => $read['type'], 'room' => $read['room_number'], 'summary' => mb_substr($this->summary($read), 0, 200)]);
             }
         }
@@ -123,6 +127,66 @@ class WhatsAppRecap
         }
 
         $messages->filter->isDirty()->each->save();
+        $this->sync($tasks, $reads, $date);
+    }
+
+    /**
+     * Salin tugas ke Permintaan tamu / Kendala resmi (sumber "whatsapp"), mulai AIZEN_SYNC_FROM. Hanya kamar yang dikenal; kunci source_ref
+     * (grup + ID pesan) membuat tarik / impor ulang tidak menggandakan. Pengambil / penyelesai hanya dari pasangan pasti (reply), bukan tebakan,
+     * dan status hanya maju (tidak menimpa yang diubah orang di aplikasi). Tugas lama yang tidak terbaca Done tetap Baru.
+     */
+    private function sync(Collection $tasks, array $reads, string $date): void
+    {
+        if ($date < (string) config('services.aizen.sync_from')) {
+            return;
+        }
+        foreach ($tasks as $task) {
+            $read = $reads[$task->id] ?? null;
+            if (! $read || ! $read['room']) {
+                continue;
+            }
+            $ref = sha1($task->group_id.'|'.$task->message_id);
+            $common = ['room_id' => $read['room']->id, 'source' => 'whatsapp', 'priority' => $read['priority'], 'reporter_name' => mb_substr((string) self::who($task), 0, 120)];
+            $note = mb_substr($task->body, 0, 500);
+            if ($read['type'] === 'issue') {
+                $issue = RoomIssue::firstWhere('source_ref', $ref) ?? $this->stamp(new RoomIssue, $task, $common + [
+                    'source_ref' => $ref, 'category_id' => $read['category']?->id, 'description' => mb_substr($task->body, 0, 2000), 'status' => RoomIssue::STATUS_NEW,
+                    'assigned_department_id' => $read['category']?->department_id, 'recurrence' => RoomIssue::nextRecurrence($read['room']->id, null, $read['category']?->id),
+                ]);
+                $this->advance($issue, $task, RoomIssue::STATUS_WORKING, RoomIssue::STATUS_DONE);
+
+                continue;
+            }
+            foreach (array_values($read['items']) as $i => $item) {
+                $request = GuestRequest::firstWhere('source_ref', $ref.'#'.$i) ?? $this->stamp(new GuestRequest, $task, $common + [
+                    'source_ref' => $ref.'#'.$i, 'kind' => $item['kind'], 'item_name' => $item['name'] ?? null, 'note' => $note, 'status' => GuestRequest::STATUS_NEW,
+                    'quantity' => GuestRequest::kinds()->hasQuantity($item['kind']) ? $item['quantity'] : 1,
+                    'assigned_department_id' => GuestRequest::kinds()->departmentFor($item['kind']),
+                ]);
+                $this->advance($request, $task, GuestRequest::STATUS_CLAIMED, GuestRequest::STATUS_DONE);
+            }
+        }
+    }
+
+    /** Buat baris baru dengan waktu dicatat = waktu pesan (bukan waktu tarikan), supaya analisis jam / hari benar. */
+    private function stamp(RoomIssue|GuestRequest $model, WhatsAppMessage $task, array $attributes): RoomIssue|GuestRequest
+    {
+        $model->forceFill($attributes + ['created_at' => $task->sent_at, 'updated_at' => $task->sent_at])->save();
+
+        return $model;
+    }
+
+    private function advance(RoomIssue|GuestRequest $record, WhatsAppMessage $task, string $claimed, string $done): void
+    {
+        if ($task->guessed || $record->status === $done) {
+            return;
+        }
+        if ($task->done_at) {
+            $record->forceFill(['status' => $done, 'completed_at' => $task->done_at, 'completer_name' => $task->done_by, 'claimed_at' => $record->claimed_at ?? $task->claimed_at ?? $task->done_at, 'claimer_name' => $record->claimer_name ?? $task->claimed_by ?? $task->done_by]);
+        } elseif ($task->claimed_at && $record->status === 'baru') {
+            $record->forceFill(['status' => $claimed, 'claimed_at' => $task->claimed_at, 'claimer_name' => $task->claimed_by]);
+        }
+        $record->isDirty() && $record->save();
     }
 
     /** Nama orang di pesan: inisial petugas di akhir ("*eka"), selain itu nama WA. */

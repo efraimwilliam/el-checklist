@@ -203,7 +203,7 @@
                                     <td class="px-4 py-3 tabular-nums text-slate-600">{{ $item->created_at->translatedFormat('d M H:i') }}</td>
                                     <td class="px-4 py-3 font-medium">{{ $item->room?->number }}</td>
                                     <td class="px-4 py-3">{{ $item->label() }}@if ($item->priority === 'mendesak') <x-ui.badge tone="pending">{{ __('Mendesak') }}</x-ui.badge>@endif</td>
-                                    <td class="px-4 py-3 text-slate-700">{{ $item->claimer?->name() ?? '—' }}</td>
+                                    <td class="px-4 py-3 text-slate-700">{{ $item->claimer?->name() ?? $item->claimer_name ?? '—' }}</td>
                                     <td class="px-4 py-3 text-right tabular-nums {{ $speedTone($item->minutesToClaim()) }}">{{ $minutes($item->minutesToClaim()) }}</td>
                                 </tr>
                             @endforeach
