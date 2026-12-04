@@ -52,18 +52,24 @@ class WhatsAppRecap
             default => null,
         };
 
-        $count = $this->store($date, $response->json('grup'));
+        $count = $this->store($date, $response->json('grup'), in_array('foto', (array) $response->json('fitur'), true));
         $this->process($date);
+        try {
+            app(WhatsAppPhotos::class)->run(); // foto tidak boleh menggagalkan tarikan teks
+        } catch (\Throwable $e) {
+            report($e);
+        }
         \Illuminate\Support\Facades\Cache::forever('whatsapp.last_pull', now()->timestamp);
 
         return $count;
     }
 
     /** Simpan pesan mentah; tarik ulang tanggal yang sama memperbarui baris yang ada (unik grup + ID pesan). */
-    public function store(string $date, array $groups): int
+    public function store(string $date, array $groups, bool $withPhotos = false): int
     {
         $now = now();
         $rows = [];
+        $photoRows = [];
         foreach ($groups as $group) {
             $groupId = is_array($group) && is_string($group['id'] ?? null) ? mb_substr($group['id'], 0, 100) : '';
             if ($groupId === '' || ! is_array($group['messages'] ?? null)) {
@@ -84,13 +90,24 @@ class WhatsAppRecap
                     'sent_at' => Carbon::createFromTimestamp((int) $message['t'], config('app.timezone')),
                     'sender' => $text('n', 120),
                     'body' => $text('m', 2000) ?? '',
+                    'media' => in_array($message['u'] ?? null, ['foto', 'video', 'audio', 'dokumen', 'stiker'], true) ? $message['u'] : null,
                     'created_at' => $now,
                     'updated_at' => $now,
                 ];
+                // Foto (kontrak foto): hanya bila Aizen menyatakan fitur foto aktif; id wajib 16 heksa.
+                foreach ($withPhotos && is_array($message['f'] ?? null) ? $message['f'] : [] as $photo) {
+                    if (is_array($photo) && is_string($photo['id'] ?? null) && preg_match('/^[a-f0-9]{16}$/', $photo['id'])) {
+                        $photoRows[] = ['group_id' => $groupId, 'message_id' => mb_substr($id, 0, 100), 'remote_id' => $photo['id'], 'date' => $date, 'bytes' => (int) ($photo['b'] ?? 0),
+                            'sent_at' => Carbon::createFromTimestamp((int) $message['t'], config('app.timezone')), 'status' => 'new', 'created_at' => $now, 'updated_at' => $now];
+                    }
+                }
             }
         }
+        foreach (array_chunk($photoRows, 500) as $chunk) {
+            \App\Models\WhatsAppPhoto::upsert($chunk, ['group_id', 'remote_id'], ['updated_at']); // baris yang sudah ada tidak di-reset
+        }
         foreach (array_chunk($rows, 500) as $chunk) {
-            WhatsAppMessage::upsert($chunk, ['group_id', 'message_id'], ['group_label', 'reply_to', 'date', 'sent_at', 'sender', 'body', 'updated_at']);
+            WhatsAppMessage::upsert($chunk, ['group_id', 'message_id'], ['group_label', 'reply_to', 'date', 'sent_at', 'sender', 'body', 'media', 'updated_at']);
         }
 
         return count($rows);
@@ -143,6 +160,7 @@ class WhatsAppRecap
         $messages->filter->isDirty()->each->save();
         $this->sync($tasks, $reads, $date);
         $this->syncOthers($messages->whereIn('category', ['lost', 'chronology']), $reads, $date);
+        $this->markPhotos($messages, $tasks, $date);
     }
 
     /**
@@ -180,6 +198,32 @@ class WhatsAppRecap
                 ]);
                 $this->advance($request, $task, GuestRequest::STATUS_CLAIMED, GuestRequest::STATUS_DONE);
             }
+        }
+    }
+
+    /**
+     * Tandai foto yang TERKAIT tugas untuk diunduh (pending) dan abaikan sisanya: foto pada pesan tugas itu sendiri (task), foto yang
+     * me-Reply pesan tugas (reply), foto pada pesan barang tertinggal (lost). Foto lepas tanpa kaitan tidak diunduh.
+     */
+    private function markPhotos(Collection $messages, Collection $tasks, string $date): void
+    {
+        if ($date < (string) config('services.aizen.sync_from')) {
+            return;
+        }
+        $byKey = $messages->keyBy(fn ($m) => $m->group_id.'|'.$m->message_id);
+        $taskKeys = $tasks->keyBy(fn ($m) => $m->group_id.'|'.$m->message_id);
+        foreach (\App\Models\WhatsAppPhoto::whereDate('date', $date)->whereIn('status', ['new', 'ignored', 'pending'])->get() as $photo) {
+            $message = $byKey->get($photo->group_id.'|'.$photo->message_id);
+            $target = null;
+            $role = null;
+            if ($message && $message->kind) {
+                [$target, $role] = [$message, 'task'];
+            } elseif ($message && $message->reply_to && ($parent = $taskKeys->get($photo->group_id.'|'.$message->reply_to))) {
+                [$target, $role] = [$parent, 'reply'];
+            } elseif ($message && $message->category === 'lost') {
+                [$target, $role] = [$message, 'lost'];
+            }
+            $photo->forceFill($target ? ['status' => 'pending', 'role' => $role, 'target_message_id' => $target->id] : ['status' => 'ignored', 'role' => null, 'target_message_id' => null])->save();
         }
     }
 

@@ -292,6 +292,9 @@ class ReportController extends Controller
         $requests = \App\Models\GuestRequest::with(['claimer.employee', 'completer.employee'])->whereIn(\Illuminate\Support\Facades\DB::raw("SUBSTRING_INDEX(source_ref, '#', 1)"), $refs->values())->get()
             ->groupBy(fn ($r) => \Illuminate\Support\Str::before($r->source_ref, '#'));
 
+        // Foto yang sudah terunduh, per pesan tugas / barang tertinggal tempat dipasang (tampil di panel detail).
+        $photos = \App\Models\WhatsAppPhoto::whereIn('target_message_id', $tasks->pluck('id'))->where('status', 'ok')->orderBy('sent_at')->get()->groupBy('target_message_id');
+
         // Status resmi (termasuk yang diubah tangan) menimpa hasil bacaan grup, hanya untuk tampilan (tidak disimpan).
         foreach ($tasks as $task) {
             $record = $issues->get($refs[$task->id]) ?? $requests->get($refs[$task->id])?->first();
@@ -307,6 +310,7 @@ class ReportController extends Controller
         $otherMessages = $category ? \App\Models\WhatsAppMessage::whereBetween('date', $range)->whereNull('kind')->where('category', $category)->orderByDesc('sent_at')->limit(200)->get() : collect();
 
         return view('laporan.whatsapp', [
+            'photos' => $photos,
             'others' => $others, 'category' => $category, 'otherMessages' => $otherMessages,
             'replies' => $replies, 'refs' => $refs, 'issues' => $issues, 'requests' => $requests, 'canClose' => self::canCloseWhatsapp($request->user()),
             'from' => $from,
@@ -315,6 +319,17 @@ class ReportController extends Controller
             'tasks' => $tasks,
             'messages' => \App\Models\WhatsAppMessage::whereBetween('date', $range)->count(),
         ]);
+    }
+
+    /** Foto dari grup WhatsApp, dilayani setelah pemeriksaan akses (berkas privat). */
+    public function whatsappPhoto(\App\Models\WhatsAppPhoto $whatsappPhoto): \Illuminate\Http\Response
+    {
+        Gate::authorize('view-checklists');
+        abort_unless(\App\Reports\WhatsAppRecap::enabled() && $whatsappPhoto->status === 'ok', 404);
+        $bytes = app(\App\Reports\WhatsAppPhotos::class)->contents($whatsappPhoto);
+        abort_if($bytes === null, 404);
+
+        return response($bytes, 200, ['Content-Type' => 'image/jpeg', 'Cache-Control' => 'private, max-age=3600', 'X-Content-Type-Options' => 'nosniff']);
     }
 
     /** Tarik log hari ini dari Aizen sekarang juga (tanpa menunggu tarikan terjadwal 00.30). Dibatasi satu kali per 20 detik untuk semua pengguna. */

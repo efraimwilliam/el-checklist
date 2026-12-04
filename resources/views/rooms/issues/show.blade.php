@@ -295,7 +295,7 @@
                             @if ($update->photos->isNotEmpty())
                                 <div class="mt-2 flex flex-wrap gap-2">@foreach ($update->photos as $photo)<a href="{{ route('kamar.issues.photo', [$issue, $photo]) }}" data-photo-open data-alt="{{ __('Foto pekerjaan') }}"><img src="{{ route('kamar.issues.photo', [$issue, $photo]) }}" alt="{{ __('Foto pekerjaan') }}" loading="lazy" class="h-16 w-16 rounded-lg object-cover ring-1 ring-slate-200"></a>@endforeach</div>
                             @endif
-                            <p class="mt-0.5 text-xs text-slate-500">{{ $update->user?->employee?->name ?? __('Pengguna dihapus') }}@if ($update->department) · {{ $update->department->name }}@endif · {{ $update->created_at->translatedFormat('d M Y H:i') }}</p>
+                            <p class="mt-0.5 text-xs text-slate-500">{{ $update->user?->employee?->name ?? ($update->kind === 'foto_wa' ? 'WhatsApp' : __('Pengguna dihapus')) }}@if ($update->department) · {{ $update->department->name }}@endif · {{ $update->created_at->translatedFormat('d M Y H:i') }}</p>
                         </div>
                     </li>
                 @endforeach

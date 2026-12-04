@@ -354,3 +354,72 @@ it('pulls today automatically on a schedule and also yesterday right after midni
 
     expect(collect(app(\Illuminate\Console\Scheduling\Schedule::class)->events())->contains(fn ($e) => str_contains($e->command, 'whatsapp:tarik') && str_contains($e->command, '--hari-ini') && $e->expression === '*/10 * * * *'))->toBeTrue();
 });
+
+function waJpeg(int $w = 40, int $h = 30): string
+{
+    $im = imagecreatetruecolor($w, $h);
+    ob_start();
+    imagejpeg($im);
+
+    return (string) ob_get_clean();
+}
+
+it('downloads only task-related WhatsApp photos, attaches them to the issue and keeps everything idempotent', function () {
+    $at = fn (string $time) => Carbon::parse("2026-11-29 $time", 'Asia/Makassar')->timestamp;
+    $day = ['tanggal' => '2026-11-29', 'zona' => 'Asia/Makassar', 'fitur' => ['foto'], 'grup' => [['id' => 'g@g.us', 'label' => 'RD', 'messages' => [
+        ['t' => $at('10:00:00'), 'n' => 'FO', 'i' => 'P1', 'm' => '2217 AC nya tidak dingin', 'u' => 'foto', 'f' => [['id' => 'aaaaaaaaaaaaaaaa', 'b' => 5000]]],
+        ['t' => $at('10:10:00'), 'n' => 'Aji', 'i' => 'P2', 'q' => 'P1', 'm' => '[media]', 'u' => 'foto', 'f' => [['id' => 'bbbbbbbbbbbbbbbb', 'b' => 5000]]],
+        ['t' => $at('10:20:00'), 'n' => 'Aji', 'i' => 'P3', 'm' => '[media]', 'u' => 'foto', 'f' => [['id' => 'cccccccccccccccc', 'b' => 5000]]], // foto lepas
+        ['t' => $at('10:30:00'), 'n' => 'FO', 'i' => 'P4', 'm' => '1203 dompet tertinggal', 'u' => 'foto', 'f' => [['id' => 'dddddddddddddddd', 'b' => 5000], ['id' => 'not-a-valid-id', 'b' => 1]]],
+        ['t' => $at('10:40:00'), 'n' => 'Aji', 'i' => 'P5', 'm' => 'video', 'u' => 'video'],
+    ]]]];
+    Http::fake(['aizen.test/api/ekspor/grup/foto/*' => Http::response(waJpeg()), 'aizen.test/*' => Http::response($day)]);
+
+    $this->artisan('whatsapp:tarik', ['tanggal' => '2026-11-29'])->assertSuccessful();
+    $this->artisan('whatsapp:tarik', ['tanggal' => '2026-11-29'])->assertSuccessful(); // ulang
+
+    expect(\App\Models\WhatsAppPhoto::pluck('status', 'remote_id')->all())->toBe(['aaaaaaaaaaaaaaaa' => 'ok', 'bbbbbbbbbbbbbbbb' => 'ok', 'cccccccccccccccc' => 'ignored', 'dddddddddddddddd' => 'ok']);
+    Http::assertSentCount(2 + 3); // 2 tarikan teks + 3 foto, hanya sekali
+    expect(WhatsAppMessage::where('message_id', 'P5')->value('media'))->toBe('video');
+
+    $issue = RoomIssue::first();
+    expect($issue->updates()->where('kind', 'foto_wa')->count())->toBe(2);
+    $photo = \App\Models\RoomIssuePhoto::first();
+    expect(\Illuminate\Support\Facades\Storage::disk('local')->exists($photo->path))->toBeTrue();
+    expect(\App\Models\LostItem::first()->photo_path)->not->toBeNull();
+
+    loggedIn(userWithRole(Role::Admin));
+    $remote = \App\Models\WhatsAppPhoto::where('remote_id', 'aaaaaaaaaaaaaaaa')->first();
+    $this->get(route('laporan.whatsapp.photo', $remote))->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+    $this->get(route('laporan.whatsapp', ['tanggal' => '2026-11-29']))->assertOk()->assertSee('Foto dari grup');
+    $this->get(route('kamar.issues.show', $issue))->assertOk()->assertSee('Foto dari grup WhatsApp');
+
+    // Masa simpan: berkas dihapus.
+    expect(app(\App\Reports\WhatsAppPhotos::class)->prune(0))->toBe(3);
+});
+
+it('does nothing about photos when Aizen does not announce the photo feature or sends bad files', function () {
+    $at = Carbon::parse('2026-11-29 10:00', 'Asia/Makassar')->timestamp;
+    $msg = ['t' => $at, 'n' => 'FO', 'i' => 'Q1', 'm' => '2217 AC nya tidak dingin', 'u' => 'foto', 'f' => [['id' => 'eeeeeeeeeeeeeeee', 'b' => 10]]];
+    $announce = false;
+    $photoReply = [200, 'bukan gambar'];
+    Http::fake(function ($request) use (&$announce, &$photoReply, $msg) {
+        if (str_contains($request->url(), '/foto/')) {
+            return Http::response($photoReply[1], $photoReply[0]);
+        }
+
+        return Http::response(['fitur' => $announce ? ['foto'] : [], 'grup' => [['id' => 'g@g.us', 'label' => 'RD', 'messages' => [$msg]]]]);
+    });
+    $this->artisan('whatsapp:tarik', ['tanggal' => '2026-11-29'])->assertSuccessful();
+    expect(\App\Models\WhatsAppPhoto::count())->toBe(0); // fitur tidak diumumkan Aizen
+
+    // Fitur aktif tapi berkasnya bukan gambar / terlalu besar / kedaluwarsa.
+    $announce = true;
+    foreach ([[[200, 'bukan gambar'], 'failed'], [[404, ''], 'skipped'], [[200, str_repeat('x', 1_100_000)], 'failed']] as [$reply, $expected]) {
+        \App\Models\WhatsAppPhoto::query()->delete();
+        $photoReply = $reply;
+        $this->artisan('whatsapp:tarik', ['tanggal' => '2026-11-29'])->assertSuccessful();
+        expect(\App\Models\WhatsAppPhoto::value('status'))->toBe($expected);
+    }
+    expect(\App\Models\RoomIssuePhoto::count())->toBe(0);
+});

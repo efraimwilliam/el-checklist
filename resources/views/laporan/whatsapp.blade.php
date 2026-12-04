@@ -137,6 +137,15 @@
                     <p class="mt-1 whitespace-pre-line break-words text-slate-900">{{ $task->body }}</p>
                 </div>
 
+                @if ($photos->get($task->id))
+                    <h3 class="mt-5 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{{ __('Foto dari grup') }}</h3>
+                    <div class="mt-2 flex flex-wrap gap-2">
+                        @foreach ($photos->get($task->id) as $photo)
+                            <a href="{{ route('laporan.whatsapp.photo', $photo) }}" data-photo-open data-alt="{{ __('Foto dari grup WhatsApp') }}"><img src="{{ route('laporan.whatsapp.photo', $photo) }}" alt="" loading="lazy" class="h-20 w-20 rounded-lg object-cover"></a>
+                        @endforeach
+                    </div>
+                @endif
+
                 <h3 class="mt-5 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{{ __('Penanganan') }}</h3>
                 <dl class="mt-2 grid grid-cols-2 gap-3 text-sm">
                     <div><dt class="text-xs text-slate-500">{{ __('Diambil') }}</dt><dd class="font-medium text-slate-900">{{ $task->claimed_at ? ($task->claimed_by ?? '—').' · '.$task->claimed_at->format('H:i') : '—' }}</dd></div>

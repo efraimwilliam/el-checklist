@@ -24,7 +24,7 @@ class PruneChecklistPhotos extends Command
 
             return self::SUCCESS;
         }
-        $deleted = $photos->prune($days) + $roomPhotos->prune($days); // foto checklist dan foto kendala kamar
+        $deleted = $photos->prune($days) + $roomPhotos->prune($days) + app(\App\Reports\WhatsAppPhotos::class)->prune($days); // foto checklist, kendala kamar, dan grup WhatsApp
         Cache::forever(SystemHealth::PHOTO_PRUNE_CACHE, ['at' => now()->toIso8601String(), 'deleted' => $deleted]);
         $this->info("Foto dihapus (lebih dari {$days} hari): {$deleted}.");
 
