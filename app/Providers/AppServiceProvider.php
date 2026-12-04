@@ -100,15 +100,14 @@ class AppServiceProvider extends ServiceProvider
         });
         GuestRequest::created(function (GuestRequest $request) {
             if ($request->source !== 'whatsapp') { // fungsi tanpa return: jawaban false menghentikan pendengar berikutnya
-                app(TelegramNotifier::class)->post($request);
+                app(\App\Telegram\TelegramNotifier::class)->post($request);
             }
         });
-        LostItem::created(function (LostItem $item) {
+        \App\Models\LostItem::created(function (\App\Models\LostItem $item) {
             if ($item->source !== 'whatsapp') {
-                app(TelegramNotifier::class)->post($item);
+                app(\App\Telegram\TelegramNotifier::class)->post($item);
             }
         });
-        \App\Models\LostItem::created(fn (\App\Models\LostItem $item) => app(\App\Telegram\TelegramNotifier::class)->post($item));
         // Obrolan pekerjaan: hanya bila Administrator menyalakannya (Pengaturan); hak per percakapan ada di ChatThreadPolicy.
         Gate::define('chat', fn (User $user) => $user->canUseApp() && $feature('obrolan'));
         Gate::policy(ChatThread::class, ChatThreadPolicy::class);
