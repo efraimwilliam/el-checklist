@@ -42,7 +42,7 @@ class RoomIssue extends Model
     /** Saran lokasi selain kamar (selain yang pernah dipakai); lokasi tetap boleh diketik bebas. */
     public const SUGGESTED_LOCATIONS = ['Lobby', 'Restoran', 'Lounge bar', 'Kolam renang', 'Spa', 'Gym', 'Koridor', 'Tangga', 'Area parkir', 'Taman', 'Ruang meeting', 'Dapur', 'Area staff', 'Toilet umum'];
 
-    protected $fillable = ['room_id', 'location', 'category_id', 'source', 'description', 'priority', 'recurrence', 'reported_by', 'assigned_department_id', 'assigned_position_id', 'assigned_employee_id', 'claimed_by', 'claimed_at', 'status', 'completed_at', 'completed_by', 'source_ref', 'reporter_name', 'claimer_name', 'completer_name', 'completion'];
+    protected $fillable = ['room_id', 'location', 'category_id', 'source', 'description', 'priority', 'recurrence', 'reported_by', 'assigned_department_id', 'assigned_position_id', 'assigned_employee_id', 'claimed_by', 'claimed_at', 'status', 'completed_at', 'completed_by', 'source_ref', 'reporter_name', 'claimer_name', 'completer_name', 'completion', 'status_edited_at'];
 
     protected function casts(): array
     {

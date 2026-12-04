@@ -183,7 +183,7 @@ class WhatsAppRecap
 
     private function advance(RoomIssue|GuestRequest $record, WhatsAppMessage $task, string $claimed, string $done): void
     {
-        if ($task->guessed || ($record->status === $done && ($record->completion === null || ! $task->done_at))) {
+        if ($record->status_edited_at !== null || $task->guessed || ($record->status === $done && ($record->completion === null || ! $task->done_at))) {
             return;
         }
         if ($task->done_at) {

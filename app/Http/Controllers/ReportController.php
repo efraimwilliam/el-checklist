@@ -288,9 +288,18 @@ class ReportController extends Controller
         $replies = \App\Models\WhatsAppMessage::whereBetween('date', $range)->whereIn('reply_to', $tasks->pluck('message_id'))->orderBy('sent_at')->get()
             ->groupBy(fn ($m) => $m->group_id.'|'.$m->reply_to);
         $refs = $tasks->mapWithKeys(fn ($t) => [$t->id => sha1($t->group_id.'|'.$t->message_id)]);
-        $issues = \App\Models\RoomIssue::whereIn('source_ref', $refs->values())->get()->keyBy('source_ref');
-        $requests = \App\Models\GuestRequest::whereIn(\Illuminate\Support\Facades\DB::raw("SUBSTRING_INDEX(source_ref, '#', 1)"), $refs->values())->get()
+        $issues = \App\Models\RoomIssue::with(['claimer.employee', 'completer.employee'])->whereIn('source_ref', $refs->values())->get()->keyBy('source_ref');
+        $requests = \App\Models\GuestRequest::with(['claimer.employee', 'completer.employee'])->whereIn(\Illuminate\Support\Facades\DB::raw("SUBSTRING_INDEX(source_ref, '#', 1)"), $refs->values())->get()
             ->groupBy(fn ($r) => \Illuminate\Support\Str::before($r->source_ref, '#'));
+
+        // Status resmi (termasuk yang diubah tangan) menimpa hasil bacaan grup, hanya untuk tampilan (tidak disimpan).
+        foreach ($tasks as $task) {
+            $record = $issues->get($refs[$task->id]) ?? $requests->get($refs[$task->id])?->first();
+            if ($record && ($record->status_edited_at !== null || ! $task->guessed)) {
+                $task->forceFill(['claimed_at' => $record->claimed_at, 'claimed_by' => $record->claimer?->name() ?? $record->claimer_name,
+                    'done_at' => $record->isDone() ? $record->completed_at : null, 'done_by' => $record->completer?->name() ?? $record->completer_name, 'guessed' => false]);
+            }
+        }
 
         return view('laporan.whatsapp', [
             'replies' => $replies, 'refs' => $refs, 'issues' => $issues, 'requests' => $requests, 'canClose' => self::canCloseWhatsapp($request->user()),
@@ -326,21 +335,39 @@ class ReportController extends Controller
             || ($user->role === \App\Enums\Role::Hod && ($departmentId === null || in_array($departmentId, $user->issueDepartmentIds(), true)));
     }
 
-    /** Tandai selesai tanpa konfirmasi grup: baris resmi hasil salinan pesan ini ditutup dengan completion = manual (jamnya tidak dihitung di durasi). */
-    public function closeWhatsapp(Request $request, \App\Models\WhatsAppMessage $whatsappMessage): RedirectResponse
+    /**
+     * Ubah status baris resmi hasil salinan satu pesan grup (Baru / Diambil / Selesai) bila hasil bacaan atau kabar di grup keliru
+     * atau tak ada. "Selesai" lewat sini = completion manual (jamnya tidak dihitung di durasi). Hasil edit dikunci dari sinkron ulang
+     * (status_edited_at) dan tercatat di Log aplikasi lewat AuditObserver.
+     */
+    public function statusWhatsapp(Request $request, \App\Models\WhatsAppMessage $whatsappMessage): RedirectResponse
     {
         Gate::authorize('view-checklists');
+        $data = $request->validate([
+            'status' => ['required', 'in:baru,diambil,selesai'],
+            'claimer' => ['nullable', 'string', 'max:120'],
+            'completer' => ['nullable', 'string', 'max:120'],
+        ]);
         $ref = sha1($whatsappMessage->group_id.'|'.$whatsappMessage->message_id);
-        $records = collect([RoomIssue::firstWhere('source_ref', $ref)])->filter()
-            ->merge(\App\Models\GuestRequest::where('source_ref', 'like', $ref.'#%')->get())
-            ->reject->isDone();
+        $records = collect([RoomIssue::firstWhere('source_ref', $ref)])->filter()->merge(\App\Models\GuestRequest::where('source_ref', 'like', $ref.'#%')->get());
         abort_if($records->isEmpty(), 404);
         abort_unless($records->every(fn ($r) => self::canCloseWhatsapp($request->user(), $r->assigned_department_id)), 403);
-        foreach ($records as $record) {
-            $record->forceFill(['status' => $record::STATUS_DONE, 'completion' => 'manual', 'completed_at' => now(), 'completed_by' => $request->user()->id, 'completer_name' => null])->save();
+
+        $claimer = trim((string) ($data['claimer'] ?? '')) ?: null;
+        $completer = trim((string) ($data['completer'] ?? '')) ?: null;
+        $now = now();
+        foreach ($records as $r) {
+            $base = ['status_edited_at' => $now, 'claimed_by' => null, 'completed_by' => null];
+            $r->forceFill(array_merge($base, match ($data['status']) {
+                'baru' => ['status' => 'baru', 'claimed_at' => null, 'claimer_name' => null, 'completed_at' => null, 'completer_name' => null, 'completion' => null],
+                'diambil' => ['status' => $r::CLAIMED_STATUS, 'claimed_at' => $r->claimed_at ?? $now, 'claimer_name' => $claimer ?? $r->claimer_name,
+                    'completed_at' => null, 'completer_name' => null, 'completion' => null],
+                'selesai' => ['status' => $r::STATUS_DONE, 'claimed_at' => $r->claimed_at ?? $now, 'claimer_name' => $claimer ?? $r->claimer_name ?? $completer,
+                    'completed_at' => $r->completed_at ?? $now, 'completer_name' => $completer ?? $claimer ?? $r->claimer_name, 'completion' => 'manual', 'completed_by' => $request->user()->id],
+            }))->save();
         }
 
-        return back()->with('status', __('Ditandai selesai tanpa konfirmasi grup.'));
+        return back()->with('status', __('Status diperbarui.'));
     }
 
     public function rooms(Request $request): View

@@ -164,11 +164,26 @@
                     </ul>
                     @can('guest-requests')<a class="mt-1 inline-block text-sm font-medium text-gold-800 underline" href="{{ route('permintaan.index') }}">{{ __('Buka Permintaan tamu') }}</a>@endcan
                 @endif
-                @if ($canClose && collect([$issue])->filter()->merge($official)->contains(fn ($r) => ! $r->isDone()))
-                    <form method="POST" action="{{ route('laporan.whatsapp.close', $task->id) }}" class="mt-4" data-confirm-title="{{ __('Tandai selesai?') }}"
-                        data-confirm="{{ __('Belum ada kabar selesai di grup. Tugas ditandai selesai atas nama Anda (tanpa konfirmasi grup) dan jamnya tidak dihitung di durasi.') }}" data-confirm-ok="{{ __('Tandai selesai') }}" data-confirm-tone="primary">
+                @if ($canClose && ($issue || $official->isNotEmpty()))
+                    <?php $first = $issue ?? $official->first(); $current = $first->isDone() ? 'selesai' : ($first->claimed_at ? 'diambil' : 'baru'); ?>
+                    <button type="button" class="btn-secondary btn-sm mt-4" data-wa-edit-toggle>{{ __('Ubah status') }}</button>
+                    <form method="POST" action="{{ route('laporan.whatsapp.status', $task->id) }}" class="mt-3 space-y-3 rounded-xl border border-slate-200 p-3" data-wa-edit hidden>
                         @csrf
-                        <x-ui.button variant="secondary" size="sm">{{ __('Tandai selesai') }}</x-ui.button>
+                        <label class="block text-sm text-slate-600">{{ __('Status') }}
+                            <select name="status" class="input mt-1" data-wa-status>
+                                <option value="baru" @selected($current === 'baru')>{{ __('Terbuka (belum diambil)') }}</option>
+                                <option value="diambil" @selected($current === 'diambil')>{{ __('Diambil / sedang dikerjakan') }}</option>
+                                <option value="selesai" @selected($current === 'selesai')>{{ __('Selesai') }}</option>
+                            </select>
+                        </label>
+                        <label class="block text-sm text-slate-600">{{ __('Diambil oleh') }}
+                            <input type="text" name="claimer" maxlength="120" class="input mt-1" value="{{ $first->claimer?->name() ?? $first->claimer_name }}">
+                        </label>
+                        <label class="block text-sm text-slate-600">{{ __('Diselesaikan oleh') }}
+                            <input type="text" name="completer" maxlength="120" class="input mt-1" value="{{ $first->completer?->name() ?? $first->completer_name }}">
+                        </label>
+                        <p class="text-xs text-slate-500">{{ __('Dipakai bila hasil bacaan dari grup keliru atau kabar selesai tidak ditulis di grup. "Selesai" dari sini dicatat sebagai ditandai manual dan tidak dihitung di durasi. Perubahan tercatat di Log aplikasi dan tidak ditimpa sinkron berikutnya.') }}</p>
+                        <x-ui.button variant="primary" size="sm">{{ __('Simpan status') }}</x-ui.button>
                     </form>
                 @endif
                 @if (! $issue && $official->isEmpty())
@@ -197,6 +212,10 @@
                 document.querySelectorAll('[data-wa-row]').forEach((row) => {
                     row.addEventListener('click', () => open(row.dataset.waRow));
                     row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(row.dataset.waRow); } });
+                });
+                document.addEventListener('click', (e) => {
+                    const t = e.target.closest('[data-wa-edit-toggle]');
+                    if (t) t.nextElementSibling.hidden = !t.nextElementSibling.hidden;
                 });
                 back.addEventListener('click', close);
                 panel.querySelector('[data-wa-close]').addEventListener('click', close);

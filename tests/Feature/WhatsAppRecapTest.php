@@ -240,7 +240,7 @@ it('marks taken-but-unconfirmed WhatsApp tasks as waiting, then auto-closes them
     expect($issue->fresh())->completion->toBeNull()->completer_name->toBe('Aji');
 });
 
-it('lets HR mark a WhatsApp task done without group confirmation', function () {
+it('lets HR edit the status of a WhatsApp task, shows it on the page and keeps it through a re-sync', function () {
     $recap = app(\App\Reports\WhatsAppRecap::class);
     $recap->store('2026-11-29', aizenDay()['grup']);
     $recap->process('2026-11-29');
@@ -248,20 +248,33 @@ it('lets HR mark a WhatsApp task done without group confirmation', function () {
 
     $hr = userWithRole(Role::Hr);
     loggedIn($hr);
-    $this->get(route('laporan.whatsapp', ['tanggal' => '2026-11-29']))->assertSee('Tandai selesai');
-    $this->post(route('laporan.whatsapp.close', $message))->assertRedirect();
-    expect(RoomIssue::first())->status->toBe('selesai')->completion->toBe('manual')->completed_by->toBe($hr->id);
-    $this->post(route('laporan.whatsapp.close', $message))->assertNotFound(); // sudah selesai
+    $this->get(route('laporan.whatsapp', ['tanggal' => '2026-11-29']))->assertSee('Ubah status');
+    $this->post(route('laporan.whatsapp.status', $message), ['status' => 'selesai', 'claimer' => 'Aji', 'completer' => 'Aji'])->assertRedirect();
+    $issue = RoomIssue::first();
+    expect($issue)->status->toBe('selesai')->completion->toBe('manual')->completed_by->toBe($hr->id)->claimer_name->toBe('Aji')->completer_name->toBe('Aji');
+    expect($issue->status_edited_at)->not->toBeNull();
+
+    $this->get(route('laporan.whatsapp', ['tanggal' => '2026-11-29']))->assertOk()->assertSee('Aji');
     $this->get(route('kamar.issues.index', ['status' => 'selesai']))->assertSee('Ditandai selesai manual');
+
+    // Tarik ulang tidak menimpa hasil edit.
+    $recap->store('2026-11-29', aizenDay()['grup']);
+    $recap->process('2026-11-29');
+    expect($issue->fresh())->status->toBe('selesai')->completion->toBe('manual');
+
+    // Kembali ke Baru membersihkan pengambil dan penyelesai.
+    $this->post(route('laporan.whatsapp.status', $message), ['status' => 'baru'])->assertRedirect();
+    expect($issue->fresh())->status->toBe('baru')->claimed_at->toBeNull()->completer_name->toBeNull()->completion->toBeNull();
+    $this->post(route('laporan.whatsapp.status', $message), ['status' => 'rusak'])->assertSessionHasErrors('status');
 });
 
-it('does not let GM mark a WhatsApp task done', function () {
+it('does not let GM edit the status of a WhatsApp task', function () {
     $recap = app(\App\Reports\WhatsAppRecap::class);
     $recap->store('2026-11-29', aizenDay()['grup']);
     $recap->process('2026-11-29');
     loggedIn(userWithRole(Role::Gm));
-    $this->get(route('laporan.whatsapp', ['tanggal' => '2026-11-29']))->assertDontSee('Tandai selesai');
-    $this->post(route('laporan.whatsapp.close', WhatsAppMessage::where('message_id', 'C1')->first()))->assertForbidden();
+    $this->get(route('laporan.whatsapp', ['tanggal' => '2026-11-29']))->assertDontSee('Ubah status');
+    $this->post(route('laporan.whatsapp.status', WhatsAppMessage::where('message_id', 'C1')->first()), ['status' => 'selesai'])->assertForbidden();
 });
 
 it('shows the insight report with findings built from WhatsApp-sourced tasks', function () {
