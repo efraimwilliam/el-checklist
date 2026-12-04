@@ -255,6 +255,22 @@ class ReportController extends Controller
         ]);
     }
 
+    /** Insight operasional: permintaan + kendala (terutama dari grup WhatsApp) sebagai satu cerita: kecepatan, disiplin konfirmasi, beban, kamar bermasalah. */
+    public function insight(Request $request): View
+    {
+        Gate::authorize('view-checklists');
+        $requests = Gate::allows('guest-requests');
+        $issues = Gate::allows('room-issues');
+        abort_unless($requests || $issues, 404);
+        [$from, $to] = DateRange::fromRequest($request, 7, 92);
+
+        return view('laporan.insight', [
+            'from' => $from, 'to' => $to, 'today' => CarbonImmutable::today(),
+            'report' => app(\App\Reports\InsightReport::class)->build($request->user(), $from, $to, $requests, $issues),
+            'target' => \App\Reports\InsightReport::CLAIM_TARGET,
+        ]);
+    }
+
     /** Rekap satu hari pekerjaan dari grup WhatsApp (ditarik dari Aizen, App\Reports\WhatsAppRecap). */
     public function whatsapp(Request $request): View
     {

@@ -263,3 +263,34 @@ it('does not let GM mark a WhatsApp task done', function () {
     $this->get(route('laporan.whatsapp', ['tanggal' => '2026-11-29']))->assertDontSee('Tandai selesai');
     $this->post(route('laporan.whatsapp.close', WhatsAppMessage::where('message_id', 'C1')->first()))->assertForbidden();
 });
+
+it('shows the insight report with findings built from WhatsApp-sourced tasks', function () {
+    $recap = app(\App\Reports\WhatsAppRecap::class);
+    $recap->store('2026-11-29', aizenDay()['grup']);
+    $recap->process('2026-11-29');
+    loggedIn(userWithRole(Role::Admin));
+
+    $this->get(route('laporan.insight', ['from' => '2026-11-29', 'to' => '2026-11-29']))->assertOk()
+        ->assertSee('Insight operasional')->assertSee('Median sampai diambil')->assertSee('Budi')->assertSee('1206')->assertSee('Air mineral');
+    $this->get(route('laporan.insight', ['from' => '2026-01-01', 'to' => '2026-01-02']))->assertOk()->assertSee('Belum ada permintaan atau kendala');
+});
+
+it('keeps the insight report away from staff', function () {
+    loggedIn(userWithRole(Role::Staff));
+    $this->get(route('laporan.insight'))->assertForbidden();
+});
+
+it('writes findings only when the data supports them', function () {
+    $room = Room::where('number', '1206')->first();
+    foreach (range(1, 12) as $i) {
+        $at = Carbon::parse('2026-11-29 09:'.sprintf('%02d', $i), 'Asia/Makassar');
+        $r = new GuestRequest;
+        $r->forceFill(['room_id' => $room->id, 'kind' => 'water', 'source' => 'whatsapp', 'status' => 'selesai', 'completion' => $i <= 9 ? 'auto' : null, 'claimed_at' => $at->copy()->addMinutes(40), 'claimer_name' => 'Budi',
+            'completed_at' => $at->copy()->addHours(24), 'created_at' => $at, 'updated_at' => $at])->save();
+    }
+    $report = app(\App\Reports\InsightReport::class)->build(userWithRole(Role::Admin), Carbon::parse('2026-11-29')->toImmutable(), Carbon::parse('2026-11-29')->toImmutable(), true, true);
+
+    expect($report['kpi'])->toMatchArray(['total' => 12, 'confirmed' => 3, 'auto' => 9, 'confirm_rate' => 25, 'claim_median' => 40]);
+    expect(implode(' ', $report['findings']))->toContain('Paling sibuk pukul 09.00')->toContain('Hanya 25%')->toContain('di atas target');
+    expect($report['by_staff'][0])->toMatchArray(['name' => 'Budi', 'taken' => 12, 'auto' => 9]);
+});

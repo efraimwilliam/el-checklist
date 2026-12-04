@@ -98,6 +98,7 @@
                 $can('room-issues') ? $link(__('Peta kamar'), 'laporan.rooms', $is('laporan.rooms', 'laporan.room')) : null,
                 $can('guest-requests') ? $link(__('Permintaan tamu'), 'laporan.requests', $is('laporan.requests')) : null,
                 \App\Reports\WhatsAppRecap::enabled() ? $link(__('Grup WhatsApp'), 'laporan.whatsapp', $is('laporan.whatsapp')) : null,
+                $can('guest-requests') || $can('room-issues') ? $link(__('Insight'), 'laporan.insight', $is('laporan.insight')) : null,
                 $link(__('Data'), 'laporan.data', $is('laporan.data', 'laporan.data.export')),
             ]))];
         }
