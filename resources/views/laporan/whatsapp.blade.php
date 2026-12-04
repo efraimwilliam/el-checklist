@@ -28,6 +28,7 @@
             <x-ui.button variant="secondary">{{ __('Sinkron sekarang') }}</x-ui.button>
             <?php $lastPull = \Illuminate\Support\Facades\Cache::get('whatsapp.last_pull'); ?>
             <p class="mt-1 text-xs text-slate-500">{{ $lastPull ? __('Terakhir: :t', ['t' => \Illuminate\Support\Carbon::createFromTimestamp($lastPull, config('app.timezone'))->translatedFormat('d M H:i')]) : __('Belum pernah disinkron.') }}</p>
+            <p class="text-xs text-slate-400">{{ __('Otomatis tiap 10 menit.') }}</p>
             @error('sync')<p class="mt-1 text-xs text-rose-700">{{ $message }}</p>@enderror
         </form>
         <form method="GET" action="{{ route('laporan.whatsapp') }}">
@@ -222,5 +223,32 @@
                 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
             })();
         </script>
+    @endif
+
+    {{-- Pesan bukan tugas, dipilah otomatis (aturan di App\Reports\WhatsAppClassifier). "Belum terbaca" = bahan melengkapi Kamus ketik bebas. --}}
+    @if ($others->isNotEmpty())
+        <section class="mt-8 print:hidden" id="pesan-lain">
+            <h2 class="text-section">{{ __('Pesan lain di grup') }}</h2>
+            <p class="text-sm text-slate-500">{{ __('Pesan yang bukan permintaan atau kendala, dipilah otomatis. Barang tertinggal dan Chronology Report yang terbaca lengkap sudah disalin ke menu masing-masing.') }}</p>
+            <div class="mt-3 flex flex-wrap gap-2">
+                @foreach (\App\Reports\WhatsAppClassifier::labels() as $key => $label)
+                    @if (($others[$key] ?? 0) > 0)
+                        <a href="{{ route('laporan.whatsapp', ['from' => $from->toDateString(), 'to' => $to->toDateString(), 'kategori' => $key]) }}#pesan-lain"
+                            class="rounded-full border px-3 py-1 text-sm {{ $category === $key ? 'border-gold-500 bg-gold-50 font-semibold text-slate-900' : 'border-slate-200 text-slate-700' }}">{{ $label }} <span class="tabular-nums text-slate-500">{{ $others[$key] }}</span></a>
+                    @endif
+                @endforeach
+            </div>
+            @if ($category)
+                <div class="card mt-4 divide-y divide-slate-100">
+                    @foreach ($otherMessages as $m)
+                        <div class="p-4 text-sm">
+                            <p class="text-xs text-slate-500"><span class="font-medium text-slate-700">{{ $m->sender ?? '—' }}</span> · {{ $m->sent_at->translatedFormat('D, d M H:i') }}</p>
+                            <p class="mt-1 whitespace-pre-line break-words text-slate-900">{{ \Illuminate\Support\Str::limit($m->body, 600) }}</p>
+                        </div>
+                    @endforeach
+                </div>
+                @if ($otherMessages->count() >= 200)<p class="mt-2 text-xs text-slate-500">{{ __('Menampilkan 200 pesan terbaru.') }}</p>@endif
+            @endif
+        </section>
     @endif
 </x-app-layout>

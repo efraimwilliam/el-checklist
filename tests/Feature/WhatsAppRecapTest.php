@@ -307,3 +307,50 @@ it('writes findings only when the data supports them', function () {
     expect(implode(' ', $report['findings']))->toContain('Paling sibuk pukul 09.00')->toContain('Hanya 25%')->toContain('di atas target');
     expect($report['by_staff'][0])->toMatchArray(['name' => 'Budi', 'taken' => 12, 'auto' => 9]);
 });
+
+it('sorts non-task messages and copies lost items and complete chronology drafts to the official tables', function () {
+    $at = fn (string $time) => Carbon::parse("2026-11-29 $time", 'Asia/Makassar')->timestamp;
+    $m = fn (string $time, string $id, string $name, string $text) => ['t' => $at($time), 'n' => $name, 'i' => $id, 'm' => $text];
+    $chronology = "*CHRONOLOGY REPORT*\nGuest Name : Mr Smith\nRoom Number : 1206\nNationality : British\nLength of stay : 27 November 2026 - 30 November 2026\nSource of Booking : Booking.com\n\n1. Guest complained about noise at 22.00.\n2. Security checked the floor.\n\nWarm regards,\n*Eka*";
+    $recap = app(\App\Reports\WhatsAppRecap::class);
+    $recap->store('2026-11-29', [['id' => 'g@g.us', 'label' => 'RD', 'messages' => [
+        $m('08:00:00', 'T1', 'FO', '1203 dompet tertinggal di laci'),
+        $m('09:00:00', 'T2', 'FO', $chronology),
+        $m('09:30:00', 'T3', 'FO', 'Arrival on 02/11/2026 : 6 Nights VIP'),
+        $m('09:40:00', 'T4', 'HK', 'Thank you'),
+        $m('09:50:00', 'T5', 'HK', 'Besok kita bahas soal itu ya'),
+        $m('10:00:00', 'T6', 'FO', 'Guest Name : Mrs Jones Room Number : 1109 komplain tapi tanpa poin'),
+    ]]]);
+    $recap->process('2026-11-29');
+    $categories = WhatsAppMessage::pluck('category', 'message_id')->all();
+
+    expect($categories)->toBe(['T1' => 'lost', 'T2' => 'chronology', 'T3' => 'info', 'T4' => 'chat', 'T5' => 'unknown', 'T6' => 'chronology']);
+    expect(\App\Models\LostItem::first())->source->toBe('whatsapp')->room_id->toBe(Room::where('number', '1203')->value('id'))->status->toBe('disimpan');
+    $report = \App\Models\ChronologyReport::first();
+    expect(\App\Models\ChronologyReport::count())->toBe(1) // T6 tidak lengkap: tidak dibuat
+        ->and($report)->source->toBe('whatsapp')->status->toBe('draft')->author_id->toBeNull()->reporter_name->toBe('Eka')
+        ->and($report->entries)->toHaveCount(2)->and($report->guests->first()->name)->toBe('Mr Smith');
+
+    $recap->process('2026-11-29'); // ulang: tidak ganda
+    expect(\App\Models\LostItem::count())->toBe(1)->and(\App\Models\ChronologyReport::count())->toBe(1);
+
+    loggedIn(userWithRole(Role::Admin));
+    $this->get(route('laporan.whatsapp', ['tanggal' => '2026-11-29', 'kategori' => 'unknown']))->assertOk()->assertSee('Pesan lain di grup')->assertSee('Besok kita bahas');
+    $this->get(route('chronology.show', $report))->assertOk()->assertSee('Eka');
+});
+
+it('pulls today automatically on a schedule and also yesterday right after midnight', function () {
+    Http::fake(['aizen.test/*' => Http::response(['tanggal' => 'x', 'grup' => []])]);
+
+    $this->travelTo(Carbon::parse('2026-12-04 12:00', config('app.timezone')));
+    $this->artisan('whatsapp:tarik', ['--hari-ini' => true])->assertSuccessful();
+    Http::assertSentCount(1);
+    Http::assertSent(fn ($r) => $r['tanggal'] === '2026-12-04');
+
+    $this->travelTo(Carbon::parse('2026-12-05 00:40', config('app.timezone')));
+    $this->artisan('whatsapp:tarik', ['--hari-ini' => true])->assertSuccessful();
+    Http::assertSentCount(3);
+    Http::assertSent(fn ($r) => $r['tanggal'] === '2026-12-04');
+
+    expect(collect(app(\Illuminate\Console\Scheduling\Schedule::class)->events())->contains(fn ($e) => str_contains($e->command, 'whatsapp:tarik') && str_contains($e->command, '--hari-ini') && $e->expression === '*/10 * * * *'))->toBeTrue();
+});

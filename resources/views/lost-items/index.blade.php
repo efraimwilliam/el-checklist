@@ -81,7 +81,7 @@
                         </p>
                         <p class="mt-0.5 text-sm text-slate-800">{{ $item->description }}</p>
                         <p class="mt-1 text-xs text-slate-500">
-                            {{ __('Ditemukan') }} {{ $item->found_at?->translatedFormat('d M H:i') }} · {{ $item->finder?->name() ?? '—' }}
+                            {{ __('Ditemukan') }} {{ $item->found_at?->translatedFormat('d M H:i') }} · {{ $item->finder?->name() ?? $item->reporter_name ?? '—' }}@if ($item->source === 'whatsapp') · WhatsApp @endif
                             @if ($item->stored_at) · {{ __('disimpan di') }} <b class="font-medium text-slate-700">{{ $item->stored_at }}</b>@endif
                         </p>
                         @if (! $item->isOpen())

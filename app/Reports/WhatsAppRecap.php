@@ -102,15 +102,19 @@ class WhatsAppRecap
         $messages = WhatsAppMessage::whereDate('date', $date)->orderBy('sent_at')->orderBy('id')->get();
         $reads = [];
         foreach ($messages as $message) {
-            $message->fill(['kind' => null, 'room' => null, 'summary' => null, 'claimed_by' => null, 'claimed_at' => null, 'done_by' => null, 'done_at' => null, 'guessed' => false]);
+            $message->fill(['kind' => null, 'room' => null, 'summary' => null, 'claimed_by' => null, 'claimed_at' => null, 'done_by' => null, 'done_at' => null, 'guessed' => false, 'category' => null]);
             // Reaksi emoji ke pesan lain ('[Reaction: 🔥 to AC2E79...]') bukan pesan kerja; ID-nya bisa terbaca sebagai 'AC' + nomor kamar.
             $read = str_starts_with($message->body, '[Reaction:') ? ['type' => null] : $this->reader->read($message->body);
+            if ($read['type'] === 'lost') {
+                $reads[$message->id] = $read;
+            }
             if (in_array($read['type'], ['request', 'issue'], true)) {
                 $reads[$message->id] = $read;
                 $message->fill(['kind' => $read['type'], 'room' => $read['room_number'], 'summary' => mb_substr($this->summary($read), 0, 200)]);
             }
         }
 
+        $acted = [];
         $tasks = $messages->whereNotNull('kind');
         $byId = $tasks->keyBy(fn ($m) => $m->group_id.'|'.$m->message_id);
         foreach ($messages->whereNull('kind') as $reply) {
@@ -122,6 +126,7 @@ class WhatsAppRecap
             if (! $action) {
                 continue;
             }
+            $acted[$reply->id] = true;
             if ($reply->reply_to && ($task = $byId->get($reply->group_id.'|'.$reply->reply_to))) {
                 $this->apply(collect([$task]), $reply, $action, false);
             } elseif ($found[1] !== []) {
@@ -131,8 +136,13 @@ class WhatsAppRecap
             }
         }
 
+        foreach ($messages->whereNull('kind') as $other) {
+            $other->category = WhatsAppClassifier::classify($other->body, ($reads[$other->id]['type'] ?? null), isset($acted[$other->id]));
+        }
+
         $messages->filter->isDirty()->each->save();
         $this->sync($tasks, $reads, $date);
+        $this->syncOthers($messages->whereIn('category', ['lost', 'chronology']), $reads, $date);
     }
 
     /**
@@ -169,6 +179,41 @@ class WhatsAppRecap
                     'assigned_department_id' => GuestRequest::kinds()->departmentFor($item['kind']),
                 ]);
                 $this->advance($request, $task, GuestRequest::STATUS_CLAIMED, GuestRequest::STATUS_DONE);
+            }
+        }
+    }
+
+    /**
+     * Barang tertinggal dan Chronology Report dari grup disalin ke tabel resmi (sumber whatsapp, mulai AIZEN_SYNC_FROM, kunci source_ref).
+     * Chronology hanya dibuat sebagai DRAFT tanpa penulis akun, dan hanya bila nama tamu, tanggal menginap, dan poin terbaca lengkap;
+     * selebihnya tetap terlihat di daftar "Pesan lain" untuk disalin tangan. Barang tertinggal butuh kamar yang dikenal.
+     */
+    private function syncOthers(Collection $messages, array $reads, string $date): void
+    {
+        if ($date < (string) config('services.aizen.sync_from')) {
+            return;
+        }
+        foreach ($messages as $m) {
+            $ref = sha1($m->group_id.'|'.$m->message_id);
+            $stamp = ['created_at' => $m->sent_at, 'updated_at' => $m->sent_at];
+            $who = mb_substr((string) self::who($m), 0, 120);
+            if ($m->category === 'lost') {
+                $read = $reads[$m->id] ?? null;
+                if ($read && $read['room'] && ! \App\Models\LostItem::where('source_ref', $ref)->exists()) {
+                    (new \App\Models\LostItem)->forceFill(['room_id' => $read['room']->id, 'description' => mb_substr($read['description'] ?: $m->body, 0, 200), 'status' => \App\Models\LostItem::STATUS_STORED,
+                        'found_at' => $m->sent_at, 'source' => 'whatsapp', 'source_ref' => $ref, 'reporter_name' => $who] + $stamp)->save();
+                }
+
+                continue;
+            }
+            if (\App\Models\ChronologyReport::where('source_ref', $ref)->exists()) {
+                continue;
+            }
+            $result = \App\Chronology\ReportRecorder::draftFromText(null, $m->body);
+            if ($result['report']) {
+                // Penulis laporan = nama di penutup teks ("Warm regards, *Eka*"), selain itu pengirim pesan.
+                $author = \App\Chronology\ReportParser::parse($m->body)['author'];
+                $result['report']->forceFill(['source' => 'whatsapp', 'source_ref' => $ref, 'reporter_name' => mb_substr($author ?: $who, 0, 120)] + $stamp)->save();
             }
         }
     }

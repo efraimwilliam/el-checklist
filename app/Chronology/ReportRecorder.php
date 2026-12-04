@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 final class ReportRecorder
 {
     /** Simpan laporan baru atau yang sudah ada (tamu dan poin diganti seluruhnya sesuai urutan). */
-    public static function persist(User $user, ChronologyReport $report, array $data, Collection $guests, Collection $entries, ?int $issueId, bool $final = false): void
+    public static function persist(?User $user, ChronologyReport $report, array $data, Collection $guests, Collection $entries, ?int $issueId, bool $final = false): void
     {
         DB::transaction(function () use ($user, $report, $data, $guests, $entries, $issueId, $final) {
             $report->fill([
@@ -22,7 +22,7 @@ final class ReportRecorder
                 'room_issue_id' => $issueId,
             ]);
             if (! $report->exists) {
-                $report->fill(['author_id' => $user->id, 'department_id' => $user->checklistDepartmentId(), 'status' => ChronologyReport::STATUS_DRAFT]);
+                $report->fill(['author_id' => $user?->id, 'department_id' => $user?->checklistDepartmentId(), 'status' => ChronologyReport::STATUS_DRAFT]);
             }
             $report->save();
 
@@ -45,7 +45,7 @@ final class ReportRecorder
      *
      * @return array{report: ?ChronologyReport, missing: list<string>, warnings: list<string>}
      */
-    public static function draftFromText(User $user, string $text): array
+    public static function draftFromText(?User $user, string $text): array
     {
         $parsed = ReportParser::parse($text);
         $guests = collect($parsed['guests'])->filter(fn ($g) => $g['name'] !== '')->map(fn ($g) => ['name' => mb_substr($g['name'], 0, 120), 'room_number' => mb_substr($g['room_number'], 0, 30)])->values();

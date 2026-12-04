@@ -39,5 +39,7 @@ if (filled(config('services.telegram.token'))) {
 
 // Rekap grup WhatsApp: tarik log kemarin dari Aizen (mati bila AIZEN_EXPORT_TOKEN kosong).
 Schedule::command('whatsapp:tarik')->dailyAt('00:30')->timezone('Asia/Makassar')->withoutOverlapping();
+// Tarikan berkala hari ini (tiap 10 menit; batas Aizen 60 per jam), jadi Kendala / Permintaan dari grup masuk tanpa menunggu 00.30. Aman diulang.
+Schedule::command('whatsapp:tarik', ['--hari-ini'])->everyTenMinutes()->withoutOverlapping();
 // Yang sudah diambil tanpa kabar selesai: ditutup sistem (permintaan 24 jam, kendala 48 jam sesudah diambil).
 Schedule::command('whatsapp:tutup-otomatis')->hourly()->withoutOverlapping();

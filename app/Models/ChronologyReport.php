@@ -17,7 +17,7 @@ class ChronologyReport extends Model
 
     public const STATUS_FINAL = 'final';
 
-    protected $fillable = ['author_id', 'department_id', 'nationality', 'check_in', 'check_out', 'booking_source', 'room_issue_id', 'status', 'finalized_at'];
+    protected $fillable = ['author_id', 'department_id', 'nationality', 'check_in', 'check_out', 'booking_source', 'room_issue_id', 'status', 'finalized_at', 'source', 'source_ref', 'reporter_name'];
 
     protected function casts(): array
     {

@@ -99,8 +99,13 @@ class AppServiceProvider extends ServiceProvider
             }
         });
         GuestRequest::created(function (GuestRequest $request) {
-            if ($request->source !== 'whatsapp') { // tanpa return: jawaban false menghentikan pendengar berikutnya
-                app(\App\Telegram\TelegramNotifier::class)->post($request);
+            if ($request->source !== 'whatsapp') { // fungsi tanpa return: jawaban false menghentikan pendengar berikutnya
+                app(TelegramNotifier::class)->post($request);
+            }
+        });
+        LostItem::created(function (LostItem $item) {
+            if ($item->source !== 'whatsapp') {
+                app(TelegramNotifier::class)->post($item);
             }
         });
         \App\Models\LostItem::created(fn (\App\Models\LostItem $item) => app(\App\Telegram\TelegramNotifier::class)->post($item));

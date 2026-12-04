@@ -49,7 +49,7 @@ final class ReportText
     public static function author(ChronologyReport $report): array
     {
         return [
-            'name' => $report->author?->name() ?? '',
+            'name' => $report->author?->name() ?? $report->reporter_name ?? '',
             'position' => filled($report->author?->employee?->position_title) ? $report->author->employee->position_title : null,
         ];
     }

@@ -30,7 +30,7 @@
                     <p class="mt-0.5 text-sm text-slate-500">
                         @if ($report->guests->pluck('room_number')->filter()->isNotEmpty()){{ __('Kamar') }} {{ $report->guests->pluck('room_number')->filter()->implode(', ') }} · @endif{{ \App\Chronology\ReportText::stay($report) }}
                     </p>
-                    <p class="mt-1 text-xs text-slate-500">{{ $report->author?->name() ?? __('Pengguna dihapus') }}@if ($report->department) · {{ $report->department->name }}@endif · {{ $report->entries_count }} {{ __('poin') }} · {{ $report->created_at->translatedFormat('d M Y H:i') }}</p>
+                    <p class="mt-1 text-xs text-slate-500">{{ $report->author?->name() ?? $report->reporter_name ?? __('Pengguna dihapus') }}@if ($report->source === 'whatsapp') · WhatsApp @endif @if ($report->department) · {{ $report->department->name }}@endif · {{ $report->entries_count }} {{ __('poin') }} · {{ $report->created_at->translatedFormat('d M Y H:i') }}</p>
                 </div>
                 <span class="shrink-0 rounded-full px-3 py-1 text-xs font-semibold {{ $report->isFinal() ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800' }}">{{ $report->isFinal() ? 'Final' : 'Draft' }}</span>
             </a>

@@ -301,7 +301,13 @@ class ReportController extends Controller
             }
         }
 
+        // Pesan bukan-tugas yang sudah dipilah (App\Reports\WhatsAppClassifier); daftar hanya untuk satu kategori (?kategori=).
+        $others = \App\Models\WhatsAppMessage::whereBetween('date', $range)->whereNull('kind')->whereNotNull('category')->selectRaw('category, COUNT(*) as n')->groupBy('category')->pluck('n', 'category');
+        $category = in_array($request->query('kategori'), \App\Reports\WhatsAppClassifier::CATEGORIES, true) ? $request->query('kategori') : null;
+        $otherMessages = $category ? \App\Models\WhatsAppMessage::whereBetween('date', $range)->whereNull('kind')->where('category', $category)->orderByDesc('sent_at')->limit(200)->get() : collect();
+
         return view('laporan.whatsapp', [
+            'others' => $others, 'category' => $category, 'otherMessages' => $otherMessages,
             'replies' => $replies, 'refs' => $refs, 'issues' => $issues, 'requests' => $requests, 'canClose' => self::canCloseWhatsapp($request->user()),
             'from' => $from,
             'to' => $to,

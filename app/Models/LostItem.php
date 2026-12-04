@@ -15,7 +15,7 @@ class LostItem extends Model
 
     public const STATUSES = ['disimpan', 'diambil', 'dikirim', 'dilepas'];
 
-    protected $fillable = ['room_id', 'location', 'description', 'photo_path', 'stored_at', 'status', 'resolution_note', 'found_by', 'found_at', 'resolved_by', 'resolved_at', 'source'];
+    protected $fillable = ['room_id', 'location', 'description', 'photo_path', 'stored_at', 'status', 'resolution_note', 'found_by', 'found_at', 'resolved_by', 'resolved_at', 'source', 'source_ref', 'reporter_name'];
 
     protected function casts(): array
     {
