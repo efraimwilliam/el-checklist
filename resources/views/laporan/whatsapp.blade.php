@@ -161,6 +161,7 @@
                     <div><dt class="text-xs text-slate-500">{{ __('Total sampai selesai') }}</dt><dd class="font-medium text-slate-900">{{ $minutes($task->sent_at, $task->done_at) }}</dd></div>
                 </dl>
 
+                @unless ($task->room)
                 <h3 class="mt-5 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{{ __('Balasan di grup') }}</h3>
                 @forelse ($thread as $reply)
                     <div class="mt-2 rounded-xl border border-slate-200 p-3 text-sm">
@@ -170,9 +171,11 @@
                 @empty
                     <p class="mt-2 text-sm text-slate-500">{{ $task->done_at ? __('Penyelesaian ditulis tanpa Reply (dicocokkan dari nomor kamar).') : __('Belum ada balasan (Reply) pada pesan ini.') }}</p>
                 @endforelse
+                @endunless
 
                 @if ($task->room)
                     <h3 class="mt-5 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{{ __('Percakapan di grup tentang kamar :room', ['room' => $task->room]) }}</h3>
+                    <p class="mt-1 text-xs text-slate-500">{{ $thread->isNotEmpty() ? trans_choice(':n balasan (Reply) pada pesan ini.', $thread->count(), ['n' => $thread->count()]) : ($task->done_at ? __('Penyelesaian ditulis tanpa Reply (dicocokkan dari nomor kamar).') : __('Belum ada balasan (Reply) pada pesan ini.')) }} {{ __('Pesan yang menyebut kamar ini dan balasannya, urut jam; yang menjorok = balasan.') }}</p>
                     <div class="mt-2" data-wa-context="{{ route('laporan.whatsapp.context', $task->id) }}"><p class="text-sm text-slate-400">{{ __('Memuat…') }}</p></div>
                 @endif
 

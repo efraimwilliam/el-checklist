@@ -1,26 +1,62 @@
-{{-- Linimasa konteks satu kamar dari grup WhatsApp (App\Reports\WhatsAppContext). $context = hasil forRoom, $room = nomor kamar, $focus = id pesan yang sedang dibuka (opsional). Isi pesan tak tepercaya: selalu {{ }}. --}}
-<?php $labels = \App\Reports\WhatsAppClassifier::labels(); ?>
+{{-- Linimasa percakapan satu kamar dari grup WhatsApp (App\Reports\WhatsAppContext). $context = hasil forRoom, $room = nomor kamar, $focus = id pesan yang sedang dibuka (opsional). Isi pesan tak tepercaya: di-escape dulu, baru penanda @ angka diberi gaya. Gaya inline supaya tidak bergantung pada build CSS. --}}
+<?php
+    $chipFor = function ($m) {
+        if ($m->kind === 'issue') return [__('Kendala'), '#c9a24b'];
+        if ($m->kind === 'request') return [__('Permintaan'), '#c9a24b'];
+
+        return match ($m->category) {
+            'checkout' => [__('Check-out'), '#38bdf8'],
+            'lost' => [__('Barang tertinggal'), '#a78bfa'],
+            'reply' => [__('Balasan'), '#cbd5e1'],
+            'info' => [__('Info'), '#94a3b8'],
+            'chronology' => [__('Chronology'), '#f472b6'],
+            default => [null, '#e2e8f0'],
+        };
+    };
+    $byId = $context['messages']->keyBy('message_id');
+    $body = fn (string $text) => preg_replace('~@\d{8,}~', '<span style="color:#94a3b8">@…</span>', e($text));
+    $day = null;
+?>
 @if ($context['messages']->isEmpty())
     <p class="text-sm text-slate-500">{{ __('Tidak ada pesan di grup yang menyebut kamar :room pada rentang waktu ini.', ['room' => $room]) }}</p>
 @else
-    <ol class="space-y-2">
+    <ol style="list-style:none;margin:0;padding:0">
         @foreach ($context['messages'] as $m)
-            <?php $chip = $m->kind === 'issue' ? __('Kendala') : ($m->kind === 'request' ? __('Permintaan') : ($m->category && $m->category !== 'unknown' && $m->category !== 'chat' ? ($labels[$m->category] ?? null) : null)); ?>
-            <li class="rounded-xl border p-3 text-sm {{ ($focus ?? null) === $m->id ? 'border-gold-500 bg-gold-50' : 'border-slate-200' }}" @if (! isset($context['hits'][$m->id])) style="margin-left:1rem" @endif>
-                <p class="text-xs text-slate-500">
-                    <span class="font-medium text-slate-700">{{ $m->sender ?? '—' }}</span> · {{ $m->sent_at->translatedFormat('d M H:i') }}@if ($m->reply_to) · {{ __('membalas') }}@endif
-                    @if ($chip)<span class="ml-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">{{ $chip }}</span>@endif
-                </p>
-                @unless (\App\Reports\WhatsAppClassifier::isPlaceholder($m->body))
-                    <p class="mt-1 whitespace-pre-line break-words text-slate-900">{{ $m->body }}</p>
-                @endunless
-                @if ($context['photos']->get($m->group_id.'|'.$m->message_id))
-                    <div class="mt-2 flex flex-wrap gap-2">
-                        @foreach ($context['photos']->get($m->group_id.'|'.$m->message_id) as $photo)
-                            <a href="{{ route('laporan.whatsapp.photo', $photo) }}" data-photo-open data-alt="{{ __('Foto dari grup WhatsApp') }}"><img src="{{ route('laporan.whatsapp.photo', $photo) }}" alt="" loading="lazy" class="h-16 w-16 rounded-lg object-cover"></a>
-                        @endforeach
+            <?php
+                [$chip, $color] = $chipFor($m);
+                $isFocus = ($focus ?? null) === $m->id;
+                $isReply = (bool) $m->reply_to;
+                $parent = $isReply ? $byId->get($m->reply_to) : null;
+                $date = $m->sent_at->toDateString();
+                $newDay = $date !== $day;
+                $day = $date;
+            ?>
+            @if ($newDay)
+                <li style="text-align:center;margin:{{ $loop->first ? '0' : '.9rem' }} 0 .5rem;font-size:11px;font-weight:600;letter-spacing:.06em;color:#94a3b8;text-transform:uppercase">{{ $m->sent_at->translatedFormat('l, d M') }}</li>
+            @endif
+            <li style="display:flex;gap:.6rem;margin:.4rem 0 0 {{ $isReply ? '1.1rem' : '0' }};padding:.55rem .7rem;border-radius:.75rem;{{ $isFocus ? 'background:#faf6ea;border:1px solid #d9bf7a' : 'background:#fff;border:1px solid #e8e2d4' }}">
+                <span style="flex:none;width:3px;border-radius:3px;background:{{ $color }}"></span>
+                <div style="flex:1;min-width:0">
+                    <div style="display:flex;align-items:baseline;justify-content:space-between;gap:.5rem">
+                        <span style="min-width:0;font-size:13px">
+                            <strong style="color:#1e293b">{{ $m->sender ?? '—' }}</strong>
+                            @if ($chip)<span style="margin-left:.35rem;display:inline-block;white-space:nowrap;border-radius:999px;background:#f1f5f9;padding:1px 8px;font-size:11px;font-weight:600;color:#475569">{{ $chip }}</span>@endif
+                            @if ($isFocus)<span style="margin-left:.25rem;display:inline-block;white-space:nowrap;border-radius:999px;background:#c9a24b;padding:1px 8px;font-size:11px;font-weight:600;color:#fff">{{ __('Pesan ini') }}</span>@endif
+                        </span>
+                        <span style="flex:none;font-size:12px;color:#94a3b8">{{ $m->sent_at->format('H:i') }}</span>
                     </div>
-                @endif
+                    @if ($isReply)<p style="margin:.1rem 0 0;font-size:11px;color:#94a3b8">↳ {{ __('membalas') }} {{ $parent?->sender ?? __('pesan lain') }}</p>@endif
+                    @unless (\App\Reports\WhatsAppClassifier::isPlaceholder($m->body))
+                        <p style="margin:.25rem 0 0;white-space:pre-line;overflow-wrap:anywhere;font-size:14px;color:#0f172a">{!! $body($m->body) !!}</p>
+                    @endunless
+                    @if ($context['photos']->get($m->group_id.'|'.$m->message_id))
+                        <div class="mt-2 flex flex-wrap gap-2">
+                            @foreach ($context['photos']->get($m->group_id.'|'.$m->message_id) as $photo)
+                                <a href="{{ route('laporan.whatsapp.photo', $photo) }}" data-photo-open data-alt="{{ __('Foto dari grup WhatsApp') }}"><img src="{{ route('laporan.whatsapp.photo', $photo) }}" alt="" loading="lazy" class="h-16 w-16 rounded-lg object-cover"></a>
+                            @endforeach
+                        </div>
+                    @endif
+                </div>
             </li>
         @endforeach
     </ol>

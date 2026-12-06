@@ -117,7 +117,7 @@ it('shows the daily recap page under Laporan with message text escaped', functio
     $this->get(route('laporan.whatsapp', ['from' => '2026-11-28', 'to' => '2026-11-30']))->assertOk()->assertSee('Waktu')
         ->assertSee('1206');
     $this->get(route('laporan.whatsapp', ['tanggal' => '2026-11-29']))->assertOk()
-        ->assertSee('Pesan asli')->assertSee('Balasan di grup')->assertSee('done pak')->assertSee('Tercatat di sistem')
+        ->assertSee('Pesan asli')->assertSee('Percakapan di grup tentang kamar')->assertSee('Tercatat di sistem')
         ->assertSee('Grup WhatsApp')->assertSee('1206')->assertSee('komang')->assertSee('tebakan')->assertSee('Terbuka')
         ->assertDontSee('<script>alert(1)</script>', false)->assertSee('&lt;script&gt;', false);
 });
