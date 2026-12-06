@@ -274,18 +274,31 @@ class RoomIssueController extends Controller
         $related = RoomIssue::whereIn('id', $issue->updates->pluck('related_issue_id')->filter())->get()->keyBy('id');
 
         // Kendala dari grup WhatsApp: percakapan di grup tentang kamar itu (hanya untuk yang boleh melihat laporan Grup WhatsApp, bukan Staff).
-        $waContext = $issue->source === 'whatsapp' && $issue->room && Gate::allows('view-checklists') && \App\Reports\WhatsAppRecap::enabled()
-            ? \App\Reports\WhatsAppContext::forRoom($issue->room->number, $issue->created_at->copy()->subHours(3), ($issue->completed_at ?? now())->copy()->addHours(3))
-            : null;
-
         return view('rooms.issues.show', [
-            'waContext' => $waContext,
+            'waContext' => $this->waContext($issue),
             'issue' => $issue,
             'record' => $this->trackRecord($issue, request()->user()),
             'related' => $related,
             'departments' => Department::where('is_active', true)->orderBy('sort')->orderBy('name')->get(),
             'sources' => RoomIssue::sourceLabels(),
         ] + ChatThread::shareTargets(request()->user()));
+    }
+
+    /** Percakapan grup WhatsApp tentang kamar kendala ini (3 jam sebelum dicatat sampai 3 jam sesudah selesai), atau null bila tidak berlaku. */
+    private function waContext(RoomIssue $issue): ?array
+    {
+        return $issue->source === 'whatsapp' && $issue->room && Gate::allows('view-checklists') && \App\Reports\WhatsAppRecap::enabled()
+            ? \App\Reports\WhatsAppContext::forRoom($issue->room->number, $issue->created_at->copy()->subHours(3), ($issue->completed_at ?? now())->copy()->addHours(3))
+            : null;
+    }
+
+    /** Potongan HTML ringkasan satu kendala untuk panel samping di daftar Kendala (dimuat saat baris diketuk). */
+    public function panel(RoomIssue $issue): View
+    {
+        Gate::authorize('view', $issue);
+        $issue->load(['room', 'category', 'department', 'claimer.employee', 'reporter.employee', 'updates.user.employee', 'updates.photos']);
+
+        return view('rooms.issues.panel', ['issue' => $issue, 'waContext' => $this->waContext($issue)]);
     }
 
     /**

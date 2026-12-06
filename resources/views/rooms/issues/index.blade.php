@@ -63,7 +63,7 @@
                 $forMe = $issue->status === 'baru' && $issue->isForUser($me);
                 $forMeLabel = $issue->assigned_employee_id !== null && $issue->assigned_employee_id === $me->employee_id ? __('Untuk Anda') : ($issue->assigned_position_id !== null && $issue->assigned_position_id === $me->employee?->checklist_position_id ? __('Untuk jabatan Anda') : __('Untuk departemen Anda'));
             @endphp
-            <a href="{{ route('kamar.issues.show', $issue) }}" class="flex flex-col gap-2 border-b border-slate-100 p-5 transition last:border-0 hover:bg-amber-50/50 sm:flex-row sm:items-start sm:justify-between {{ $forMe ? 'border-l-4 border-l-rose-500 bg-rose-50/40' : '' }}">
+            <a href="{{ route('kamar.issues.show', $issue) }}" data-issue-row="{{ route('kamar.issues.panel', $issue) }}" class="flex flex-col gap-2 border-b border-slate-100 p-5 transition last:border-0 hover:bg-amber-50/50 sm:flex-row sm:items-start sm:justify-between {{ $forMe ? 'border-l-4 border-l-rose-500 bg-rose-50/40' : '' }}">
                 <div class="min-w-0">
                     <p class="flex flex-wrap items-center gap-2">
                         <span class="text-section">{{ $issue->placeTitle() }}</span>
@@ -342,6 +342,34 @@
             applyPlace();
             applyTarget();
             if (dialog.hasAttribute('data-autoopen')) dialog.showModal();
+        })();
+    </script>
+
+    {{-- Panel samping: ketuk baris = ringkasan, foto, riwayat, dan percakapan grup tanpa pindah halaman (Ctrl / Cmd + klik tetap membuka halaman penuh). Gaya sebaris supaya tidak bergantung pada build CSS. --}}
+    <div data-issue-backdrop hidden style="position:fixed;inset:0;z-index:60;background:rgba(15,23,42,.35)"></div>
+    <aside data-issue-panel hidden aria-label="{{ __('Detail kendala') }}" style="position:fixed;top:0;right:0;bottom:0;z-index:61;width:min(32rem,100vw);overflow-y:auto;background:#fff;box-shadow:-12px 0 32px rgba(15,23,42,.18)">
+        <div data-issue-body></div>
+    </aside>
+    <script>
+        (() => {
+            const panel = document.querySelector('[data-issue-panel]'), back = document.querySelector('[data-issue-backdrop]'), body = panel.querySelector('[data-issue-body]');
+            const close = () => { panel.hidden = back.hidden = true; };
+            const open = (url) => {
+                body.innerHTML = '<p style="padding:1.5rem;color:#94a3b8;font-size:14px">{{ __('Memuat…') }}</p>';
+                panel.hidden = back.hidden = false;
+                panel.scrollTop = 0;
+                fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
+                    .then((r) => (r.ok ? r.text() : Promise.reject()))
+                    .then((html) => { body.innerHTML = html; body.querySelector('[data-issue-close]')?.addEventListener('click', close); })
+                    .catch(() => { body.innerHTML = '<p style="padding:1.5rem;font-size:14px;color:#64748b">{{ __('Detail tidak bisa dimuat. Buka halaman penuhnya.') }}</p>'; });
+            };
+            document.querySelectorAll('[data-issue-row]').forEach((row) => row.addEventListener('click', (e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; // buka di tab baru seperti biasa
+                e.preventDefault();
+                open(row.dataset.issueRow);
+            }));
+            back.addEventListener('click', close);
+            document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) close(); });
         })();
     </script>
 </x-app-layout>

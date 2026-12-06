@@ -61,3 +61,18 @@ it('adds the WhatsApp conversation to a WhatsApp issue page for managers', funct
     $this->get(route('kamar.issues.show', $issue))->assertOk()
         ->assertSee('Percakapan di grup WhatsApp')->assertSee('2217 co *skma cek 1 kunci dkmr')->assertDontSee('1203 arrival');
 });
+
+it('serves the issue side panel with summary and the group conversation, and refuses people who cannot view the issue', function () {
+    seedContextDay();
+    $issue = RoomIssue::firstOrFail();
+    loggedIn(userWithRole(Role::Hr));
+    $this->get(route('kamar.issues.panel', $issue))->assertOk()
+        ->assertSee('Kamar 2217')->assertSee('Buka halaman penuh')->assertSee('Percakapan di grup tentang kamar 2217')->assertSee('2217 co *skma cek 1 kunci dkmr');
+});
+
+it('refuses the issue side panel to a user who cannot see the issue', function () {
+    seedContextDay();
+    $issue = RoomIssue::firstOrFail();
+    loggedIn(userWithRole(Role::Staff));
+    $this->get(route('kamar.issues.panel', $issue))->assertForbidden();
+});
