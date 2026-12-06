@@ -321,6 +321,40 @@ class ReportController extends Controller
         ]);
     }
 
+    /** Akurasi bacaan otomatis grup WhatsApp: angka dari penilaian manusia + sampel acak pesan yang belum dinilai. */
+    public function whatsappAccuracy(Request $request): View
+    {
+        Gate::authorize('view-checklists');
+        abort_unless(\App\Reports\WhatsAppRecap::enabled(), 404);
+        $reviews = \App\Models\WhatsAppReview::query();
+        $perLabel = (clone $reviews)->selectRaw('system_label, COUNT(*) as n, SUM(is_correct) as ok')->groupBy('system_label')->orderByDesc('n')->get();
+        $total = $perLabel->sum('n');
+        // Sampel: pesan sejak AIZEN_SYNC_FROM yang belum dinilai; reaksi, media kosong, dan yang sudah ditandai bukan tugas dilewati.
+        $sample = \App\Models\WhatsAppMessage::where('date', '>=', (string) config('services.aizen.sync_from'))->whereNull('dismissed_at')
+            ->whereDoesntHave('review')->where('body', 'not like', '[Reaction:%')->where('body', '!=', '[media]')->where('body', 'regexp', '[[:alpha:]]{2}')
+            ->inRandomOrder()->limit(10)->get();
+
+        return view('laporan.whatsapp-akurasi', [
+            'total' => $total, 'correct' => (int) $perLabel->sum('ok'), 'perLabel' => $perLabel, 'sample' => $sample,
+            'wrong' => \App\Models\WhatsAppReview::with('message')->where('is_correct', false)->latest('id')->limit(20)->get(),
+            'canReview' => self::canCloseWhatsapp($request->user()),
+        ]);
+    }
+
+    /** Simpan penilaian satu pesan: bacaan sistem benar, atau jawaban yang benar (HOD / HR / Administrator). */
+    public function reviewWhatsapp(Request $request, \App\Models\WhatsAppMessage $whatsappMessage): RedirectResponse
+    {
+        Gate::authorize('view-checklists');
+        abort_unless(\App\Reports\WhatsAppRecap::enabled() && self::canCloseWhatsapp($request->user()), 404);
+        $data = $request->validate(['label' => ['required', 'in:'.implode(',', array_keys(\App\Models\WhatsAppReview::labels()))]]);
+        $system = \App\Models\WhatsAppReview::systemLabel($whatsappMessage);
+        \App\Models\WhatsAppReview::updateOrCreate(['whatsapp_message_id' => $whatsappMessage->id], [
+            'system_label' => $system, 'correct_label' => $data['label'], 'is_correct' => $system === $data['label'], 'reviewed_by' => $request->user()->id,
+        ]);
+
+        return back();
+    }
+
     /** Foto dari grup WhatsApp, dilayani setelah pemeriksaan akses (berkas privat). */
     public function whatsappPhoto(\App\Models\WhatsAppPhoto $whatsappPhoto): \Illuminate\Http\Response
     {
@@ -382,6 +416,7 @@ class ReportController extends Controller
                 }
                 $r->delete();
             }
+            \App\Models\WhatsAppReview::updateOrCreate(['whatsapp_message_id' => $whatsappMessage->id], ['system_label' => \App\Models\WhatsAppReview::systemLabel($whatsappMessage), 'correct_label' => 'chat', 'is_correct' => false, 'reviewed_by' => $request->user()->id]);
             $whatsappMessage->forceFill(['dismissed_at' => now(), 'kind' => null, 'category' => 'dismissed', 'needs_review' => false])->save();
 
             return back()->with('status', __('Ditandai bukan tugas.'));

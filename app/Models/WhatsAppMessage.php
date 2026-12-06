@@ -15,4 +15,9 @@ class WhatsAppMessage extends Model
     {
         return ['date' => 'date', 'sent_at' => 'datetime', 'claimed_at' => 'datetime', 'done_at' => 'datetime', 'guessed' => 'boolean', 'needs_review' => 'boolean', 'dismissed_at' => 'datetime'];
     }
+
+    public function review(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(WhatsAppReview::class, 'whatsapp_message_id');
+    }
 }

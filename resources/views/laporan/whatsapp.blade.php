@@ -26,6 +26,7 @@
         <form method="POST" action="{{ route('laporan.whatsapp.sync') }}" class="text-right">
             @csrf
             <x-ui.button variant="secondary">{{ __('Sinkron sekarang') }}</x-ui.button>
+            <a href="{{ route('laporan.whatsapp.accuracy') }}" class="mt-1 block text-xs underline text-slate-600">{{ __('Akurasi pembacaan') }}</a>
             <?php $lastPull = \Illuminate\Support\Facades\Cache::get('whatsapp.last_pull'); ?>
             <p class="mt-1 text-xs text-slate-500">{{ $lastPull ? __('Terakhir: :t', ['t' => \Illuminate\Support\Carbon::createFromTimestamp($lastPull, config('app.timezone'))->translatedFormat('d M H:i')]) : __('Belum pernah disinkron.') }}</p>
             <p class="text-xs text-slate-400">{{ __('Otomatis tiap 10 menit.') }}</p>

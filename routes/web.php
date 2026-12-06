@@ -147,6 +147,8 @@ Route::middleware(['auth', EnsureActiveSession::class, VerifySsoSession::class])
     Route::get('/laporan/insight', [ReportController::class, 'insight'])->name('laporan.insight');
     Route::get('/checklist/atur', [FillController::class, 'assign'])->name('fill.assign');
     Route::post('/laporan/whatsapp/sinkron', [ReportController::class, 'syncWhatsapp'])->name('laporan.whatsapp.sync');
+    Route::get('/laporan/whatsapp/akurasi', [ReportController::class, 'whatsappAccuracy'])->name('laporan.whatsapp.accuracy');
+    Route::post('/laporan/whatsapp/{whatsappMessage}/ulasan', [ReportController::class, 'reviewWhatsapp'])->whereNumber('whatsappMessage')->name('laporan.whatsapp.review');
     Route::post('/laporan/whatsapp/{whatsappMessage}/status', [ReportController::class, 'statusWhatsapp'])->whereNumber('whatsappMessage')->name('laporan.whatsapp.status');
     Route::delete('/checklist/atur/rencana', [PlanController::class, 'destroyDay'])->name('fill.plan.destroy-day');
     Route::post('/checklist/atur/mulai', [PlanController::class, 'start'])->name('fill.plan.start');
