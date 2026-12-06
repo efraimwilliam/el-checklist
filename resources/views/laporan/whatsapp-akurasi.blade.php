@@ -10,20 +10,20 @@
     <div class="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div class="card p-4">
             <p class="text-xs text-slate-500">{{ __('Akurasi') }}</p>
-            <p class="mt-1 font-display text-3xl tabular-nums text-slate-900">{{ $total ? round($correct / $total * 100).'%' : '—' }}</p>
-            <p class="mt-1 text-xs text-slate-500">{{ __(':n dari :t catatan benar', ['n' => $correct, 't' => $total]) }}</p>
+            <p class="mt-1 font-display text-3xl tabular-nums text-slate-900" data-stat="accuracy">{{ $total ? round($correct / $total * 100).'%' : '—' }}</p>
+            <p class="mt-1 text-xs text-slate-500"><span data-stat="benar">{{ $correct }}</span> {{ __('dari') }} <span data-stat="total">{{ $total }}</span> {{ __('catatan benar') }}</p>
         </div>
         <div class="card p-4">
             <p class="text-xs text-slate-500">{{ __('Bukan tugas') }}</p>
-            <p class="mt-1 font-display text-3xl tabular-nums {{ ($verdicts['bukan_tugas'] ?? 0) ? 'text-rose-700' : 'text-slate-900' }}">{{ $verdicts['bukan_tugas'] ?? 0 }}</p>
+            <p class="mt-1 font-display text-3xl tabular-nums {{ ($verdicts['bukan_tugas'] ?? 0) ? 'text-rose-700' : 'text-slate-900' }}" data-stat="bukan_tugas">{{ $verdicts['bukan_tugas'] ?? 0 }}</p>
         </div>
         <div class="card p-4">
             <p class="text-xs text-slate-500">{{ __('Salah jenis') }}</p>
-            <p class="mt-1 font-display text-3xl tabular-nums {{ ($verdicts['salah_jenis'] ?? 0) ? 'text-amber-800' : 'text-slate-900' }}">{{ $verdicts['salah_jenis'] ?? 0 }}</p>
+            <p class="mt-1 font-display text-3xl tabular-nums {{ ($verdicts['salah_jenis'] ?? 0) ? 'text-amber-800' : 'text-slate-900' }}" data-stat="salah_jenis">{{ $verdicts['salah_jenis'] ?? 0 }}</p>
         </div>
         <div class="card p-4">
             <p class="text-xs text-slate-500">{{ __('Belum diperiksa') }}</p>
-            <p class="mt-1 font-display text-3xl tabular-nums text-slate-900">{{ $remaining }}</p>
+            <p class="mt-1 font-display text-3xl tabular-nums text-slate-900" data-stat="remaining">{{ $remaining }}</p>
         </div>
     </div>
 
@@ -35,10 +35,10 @@
         @if ($queue->isEmpty())
             <x-ui.empty-state :title="__('Semua catatan dari grup sudah diperiksa.')" />
         @else
-            <div class="card mt-3 divide-y divide-slate-100">
+            <div class="card mt-3 divide-y divide-slate-100" data-review-list>
                 @foreach ($queue as $m)
                     <?php $system = \App\Models\WhatsAppReview::systemLabel($m); ?>
-                    <div class="p-4 text-sm">
+                    <div class="p-4 text-sm" data-review-row>
                         <p class="text-xs text-slate-500"><span class="font-medium text-slate-700">{{ $m->sender ?? '—' }}</span> · {{ $m->sent_at->translatedFormat('D, d M H:i') }}</p>
                         <p class="mt-1 whitespace-pre-line break-words text-slate-900">{{ \Illuminate\Support\Str::limit($m->body, 600) }}</p>
                         <p class="mt-2 text-xs text-slate-500">{{ __('Tercatat sebagai:') }}
@@ -48,7 +48,7 @@
                         @if ($canReview)
                             <div class="mt-3 grid grid-cols-3 gap-2">
                                 @foreach (['benar' => 'primary', 'bukan_tugas' => 'danger', 'salah_jenis' => 'secondary'] as $verdict => $variant)
-                                    <form method="POST" action="{{ route('laporan.whatsapp.review', $m) }}"
+                                    <form method="POST" action="{{ route('laporan.whatsapp.review', $m) }}" data-review-form
                                         @if ($verdict === 'bukan_tugas') data-confirm="{{ __('Hapus catatan resmi dari pesan ini? Pesan tidak akan dibaca lagi sebagai tugas.') }}" @endif>
                                         @csrf
                                         <input type="hidden" name="verdict" value="{{ $verdict }}">
@@ -78,4 +78,36 @@
             </div>
         </section>
     @endif
+    {{-- Penilaian dikirim lewat fetch: baris hilang dan angka di atas diperbarui tanpa memuat ulang (posisi gulir tetap). --}}
+    <script>
+        (() => {
+            const list = document.querySelector('[data-review-list]');
+            if (!list) return;
+            const stat = (key) => document.querySelector(`[data-stat="${key}"]`);
+            const bump = (key, by) => { const el = stat(key); if (el) el.textContent = String(Number(el.textContent) + by); };
+            document.addEventListener('submit', async (event) => {
+                const form = event.target.closest?.('[data-review-form]');
+                if (!form || (form.dataset.confirm && form.dataset.confirmed !== '1')) return; // dialog konfirmasi menangani dulu
+                event.preventDefault();
+                const row = form.closest('[data-review-row]');
+                row.querySelectorAll('button').forEach((b) => (b.disabled = true));
+                try {
+                    const response = await fetch(form.action, { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
+                    if (!response.ok) throw new Error(String(response.status));
+                    const verdict = new FormData(form).get('verdict');
+                    bump(verdict, 1);
+                    bump('total', 1);
+                    bump('remaining', -1);
+                    const correct = Number(stat('benar').textContent), total = Number(stat('total').textContent);
+                    stat('accuracy').textContent = total ? Math.round((correct / total) * 100) + '%' : '—';
+                    row.remove();
+                    if (!list.querySelector('[data-review-row]')) location.reload(); // sisa antrean berikutnya
+                } catch {
+                    row.querySelectorAll('button').forEach((b) => (b.disabled = false));
+                    delete form.dataset.confirmed;
+                    window.toast?.('{{ __('Gagal menyimpan. Coba lagi.') }}', { tone: 'danger' });
+                }
+            });
+        })();
+    </script>
 </x-app-layout>

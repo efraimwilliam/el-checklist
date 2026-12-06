@@ -37,6 +37,10 @@ it('queues only recorded messages and records one-tap verdicts', function () {
 
     $this->get(route('laporan.whatsapp.accuracy'))->assertOk()->assertSee('50%')->assertSee('Yang salah dibaca')->assertSee('Semua catatan dari grup sudah diperiksa');
     $this->post(route('laporan.whatsapp.review', $a), ['verdict' => 'lain'])->assertSessionHasErrors('verdict');
+
+    // Halaman mengirim lewat fetch: jawaban JSON, tanpa redirect.
+    $c = waMsg('D', '1209 lampu mati', ['kind' => 'issue']);
+    $this->postJson(route('laporan.whatsapp.review', $c), ['verdict' => 'benar'])->assertOk()->assertJson(['ok' => true, 'verdict' => 'benar']);
 });
 
 it('does not let a GM review', function () {

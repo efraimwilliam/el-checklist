@@ -343,22 +343,23 @@ class ReportController extends Controller
     }
 
     /** Satu ketukan: benar / bukan_tugas (data resmi dihapus, seperti Ubah status) / salah_jenis (bahan perbaikan kamus). HOD / HR / Administrator. */
-    public function reviewWhatsapp(Request $request, \App\Models\WhatsAppMessage $whatsappMessage): RedirectResponse
+    public function reviewWhatsapp(Request $request, \App\Models\WhatsAppMessage $whatsappMessage): RedirectResponse|\Illuminate\Http\JsonResponse
     {
         Gate::authorize('view-checklists');
         abort_unless(\App\Reports\WhatsAppRecap::enabled() && self::canCloseWhatsapp($request->user()), 404);
         $verdict = $request->validate(['verdict' => ['required', 'in:benar,bukan_tugas,salah_jenis']])['verdict'];
         if ($verdict === 'bukan_tugas') {
             $this->dismissWhatsapp($request->user(), $whatsappMessage);
-
-            return back()->with('status', __('Ditandai bukan tugas.'));
+        } else {
+            \App\Models\WhatsAppReview::updateOrCreate(['whatsapp_message_id' => $whatsappMessage->id], [
+                'system_label' => \App\Models\WhatsAppReview::systemLabel($whatsappMessage), 'correct_label' => $verdict,
+                'is_correct' => $verdict === 'benar', 'reviewed_by' => $request->user()->id,
+            ]);
         }
-        \App\Models\WhatsAppReview::updateOrCreate(['whatsapp_message_id' => $whatsappMessage->id], [
-            'system_label' => \App\Models\WhatsAppReview::systemLabel($whatsappMessage), 'correct_label' => $verdict,
-            'is_correct' => $verdict === 'benar', 'reviewed_by' => $request->user()->id,
-        ]);
 
-        return back();
+        // Halaman Akurasi mengirim lewat fetch (tanpa memuat ulang); tanpa JavaScript tetap kembali ke halaman.
+        return $request->wantsJson() ? response()->json(['ok' => true, 'verdict' => $verdict])
+            : back()->with('status', $verdict === 'bukan_tugas' ? __('Ditandai bukan tugas.') : null);
     }
 
     /**
