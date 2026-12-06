@@ -231,6 +231,20 @@ class RoomIssue extends Model
         return $this->status === self::STATUS_DONE;
     }
 
+    /**
+     * Foto dari riwayat (aplikasi dan grup WhatsApp), dibagi: sebelum = dikirim sebelum kendala diambil (foto laporan),
+     * sesudah = sesudah diambil (bukti pekerjaan, termasuk foto saat Done). Belum diambil = semua "sebelum".
+     *
+     * @return array{before: \Illuminate\Support\Collection<int, RoomIssuePhoto>, after: \Illuminate\Support\Collection<int, RoomIssuePhoto>}
+     */
+    public function photoSets(): array
+    {
+        $split = $this->claimed_at ?? $this->completed_at;
+        [$before, $after] = $this->updates->partition(fn (RoomIssueUpdate $u) => $split === null || $u->created_at->lt($split));
+
+        return ['before' => $before->flatMap->photos->values(), 'after' => $after->flatMap->photos->values()];
+    }
+
     /** Admin / HR / GM melihat semua; lainnya hanya yang dilaporkan sendiri atau yang menjadi tugasnya (departemen, jabatan, atau pegawai). */
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {

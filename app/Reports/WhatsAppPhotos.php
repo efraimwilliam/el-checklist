@@ -116,7 +116,7 @@ class WhatsAppPhotos
             }
         } elseif ($issue = RoomIssue::firstWhere('source_ref', $ref)) {
             $update = (new RoomIssueUpdate)->forceFill(['room_issue_id' => $issue->id, 'user_id' => null, 'kind' => 'foto_wa',
-                'body' => __('Foto dari grup WhatsApp').($who ? ' ('.$who.')' : ''), 'created_at' => $photo->sent_at]);
+                'body' => ($photo->role === 'reply' ? __('Foto balasan dari grup WhatsApp') : __('Foto laporan dari grup WhatsApp')).($who ? ' ('.$who.')' : ''), 'created_at' => $photo->sent_at]);
             $update->save();
             $path = "room-issue-photos/{$issue->id}/".Str::uuid().'.jpg';
             $this->disk()->copy($photo->path, $path);

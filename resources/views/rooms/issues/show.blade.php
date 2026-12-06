@@ -75,6 +75,23 @@
     <section class="card mt-5 mb-6 p-5">
         <p class="text-[15px] leading-relaxed text-slate-900">{{ $issue->description }}</p>
 
+        {{-- Foto sebelum (laporan) dan sesudah (bukti pekerjaan / Done), dari aplikasi maupun grup WhatsApp. --}}
+        <?php $photoSets = $issue->photoSets(); ?>
+        @if ($photoSets['before']->isNotEmpty() || $photoSets['after']->isNotEmpty())
+            <div class="mt-4 grid grid-cols-2 gap-3">
+                @foreach (['before' => __('Sebelum'), 'after' => $doneStatus ? __('Sesudah (Done)') : __('Sesudah')] as $set => $title)
+                    <div class="min-w-0">
+                        <p class="text-xs font-medium text-slate-500">{{ $title }} · {{ $photoSets[$set]->count() }}</p>
+                        @if ($photoSets[$set]->isEmpty())
+                            <p class="mt-1.5 text-xs text-slate-400">{{ __('Belum ada foto') }}</p>
+                        @else
+                            <div class="mt-1.5 flex flex-wrap gap-2">@foreach ($photoSets[$set] as $photo)<a href="{{ route('kamar.issues.photo', [$issue, $photo]) }}" data-photo-open data-alt="{{ $title }}"><img src="{{ route('kamar.issues.photo', [$issue, $photo]) }}" alt="{{ $title }}" loading="lazy" class="h-20 w-20 rounded-lg object-cover ring-1 ring-slate-200"></a>@endforeach</div>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+        @endif
+
         <ol class="mt-5 grid grid-cols-4 gap-1" aria-label="{{ __('Tahap penanganan') }}">
             @foreach ($steps as $index => $step)
                 <li class="min-w-0" @if ($index === $current) aria-current="step" @endif>

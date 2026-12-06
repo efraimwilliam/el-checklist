@@ -392,7 +392,13 @@ it('downloads only task-related WhatsApp photos, attaches them to the issue and 
     $remote = \App\Models\WhatsAppPhoto::where('remote_id', 'aaaaaaaaaaaaaaaa')->first();
     $this->get(route('laporan.whatsapp.photo', $remote))->assertOk()->assertHeader('Content-Type', 'image/jpeg');
     $this->get(route('laporan.whatsapp', ['tanggal' => '2026-11-29']))->assertOk()->assertSee('Foto dari grup')->assertSee('2 foto');
-    $this->get(route('kamar.issues.show', $issue))->assertOk()->assertSee('Foto dari grup WhatsApp');
+    $this->get(route('kamar.issues.show', $issue))->assertOk()->assertSee('Foto laporan dari grup WhatsApp')->assertSee('Foto balasan dari grup WhatsApp')->assertSee('Sebelum · 2');
+
+    // Diambil 10:05: foto laporan 10:00 = sebelum, foto balasan 10:10 = sesudah.
+    $issue->forceFill(['claimed_at' => Carbon::parse('2026-11-29 10:05', 'Asia/Makassar')])->save();
+    $sets = $issue->fresh()->photoSets();
+    expect($sets['before'])->toHaveCount(1)->and($sets['after'])->toHaveCount(1);
+    $this->get(route('kamar.issues.show', $issue))->assertSee('Sebelum · 1')->assertSee('Sesudah · 1');
 
     // Masa simpan: berkas dihapus.
     expect(app(\App\Reports\WhatsAppPhotos::class)->prune(0))->toBe(3);
