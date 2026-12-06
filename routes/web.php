@@ -213,6 +213,9 @@ Route::middleware(['auth', EnsureActiveSession::class, VerifySsoSession::class])
         Route::put('/kamus-ketik/jenis/{kind}', [QuickTermController::class, 'updateKind'])->whereNumber('kind')->name('quick-terms.kinds.update');
         Route::post('/kamus-ketik/kategori', [QuickTermController::class, 'storeCategory'])->name('quick-terms.categories.store');
         Route::put('/kamus-ketik/kategori/{category}', [QuickTermController::class, 'updateCategory'])->whereNumber('category')->name('quick-terms.categories.update');
+        Route::get('/kamus-ketik/ekspor.xlsx', [QuickTermController::class, 'export'])->name('quick-terms.export');
+        Route::post('/kamus-ketik/impor', [QuickTermController::class, 'import'])->middleware('throttle:20,1')->name('quick-terms.import');
+        Route::post('/kamus-ketik/impor/simpan', [QuickTermController::class, 'importSave'])->name('quick-terms.import.save');
         Route::delete('/kamus-ketik/{term}', [QuickTermController::class, 'destroy'])->whereNumber('term')->name('quick-terms.destroy');
 
         Route::post('/denah', [FloorPlanController::class, 'store'])->name('plans.store');

@@ -130,3 +130,60 @@ it('lets the Administrator add and edit issue categories from the dictionary', f
     loggedIn(userWithRole(Role::Hr));
     $this->post(route('admin.quick-terms.categories.store'), ['name' => 'Taman'])->assertForbidden();
 });
+
+/** Berkas impor kamus di disk sementara: lembar => baris (baris pertama = judul kolom). */
+function kamusXlsx(array $sheets): \Illuminate\Http\UploadedFile
+{
+    $book = new \PhpOffice\PhpSpreadsheet\Spreadsheet;
+    foreach (array_values($sheets) as $i => $rows) {
+        $sheet = $i === 0 ? $book->getActiveSheet() : $book->createSheet();
+        $sheet->setTitle(array_keys($sheets)[$i]);
+        $sheet->fromArray($rows, null, 'A1');
+    }
+    $path = tempnam(sys_get_temp_dir(), 'kamus').'.xlsx';
+    (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save($path);
+
+    return new \Illuminate\Http\UploadedFile($path, 'kamus.xlsx', null, null, true);
+}
+
+it('exports the dictionary to Excel', function () {
+    loggedIn($this->admin);
+    $response = $this->get(route('admin.quick-terms.export'))->assertOk();
+    expect($response->headers->get('content-disposition'))->toContain('kamus-ketik-bebas-')->toContain('.xlsx');
+    $names = collect(\App\Chat\QuickTermImport::export())->pluck('title')->all();
+    expect($names)->toBe(['Kata', 'Jenis permintaan', 'Kategori kendala', 'Petunjuk']);
+});
+
+it('imports new words, kinds and categories in two steps and only adds', function () {
+    \App\Models\Department::factory()->create(['name' => 'Engineering']);
+    loggedIn($this->admin);
+    $file = kamusXlsx([
+        'Kata' => [['Kelompok', 'Jenis / kategori', 'Kata'], ['Permintaan', 'Setrika', 'pelicin'], ['Kendala', 'Cat & dinding', 'repaintt'], ['Kata minta', '', 'luncurkan'], ['Kata minta', '', 'req'], ['Selesaikan tugas (balasan)', '', 'lengkap']],
+        'Jenis permintaan' => [['Nama', 'Pakai jumlah', 'Departemen tujuan', 'Aktif'], ['Setrika', 'Ya', '', 'Ya']],
+        'Kategori kendala' => [['Nama', 'Departemen tujuan', 'Aktif'], ['Cat & dinding', 'Engineering', 'Ya']],
+    ]);
+
+    $page = $this->post(route('admin.quick-terms.import'), ['file' => $file])->assertOk()->assertSee('Setrika')->assertSee('Cat &amp; dinding', false);
+    expect(QuickTerm::where('term', 'pelicin')->exists())->toBeFalse(); // langkah 1 tidak menyimpan
+    preg_match('/name="token" value="([^"]+)"/', $page->getContent(), $m);
+
+    $this->post(route('admin.quick-terms.import.save'), ['token' => $m[1]])->assertRedirect(route('admin.quick-terms.index'));
+    $kind = \App\Models\GuestRequestKind::where('label', 'Setrika')->firstOrFail();
+    $category = IssueCategory::where('name', 'Cat & dinding')->firstOrFail();
+    expect(QuickTerm::where(['group' => 'item', 'target' => $kind->key, 'term' => 'pelicin'])->exists())->toBeTrue()
+        ->and(QuickTerm::where(['group' => 'issue', 'target' => (string) $category->id, 'term' => 'repaintt'])->exists())->toBeTrue()
+        ->and(QuickTerm::where(['group' => 'request_word', 'term' => 'req'])->count())->toBe(1) // sudah ada: tidak ganda
+        ->and(QuickTerm::where(['group' => 'done', 'term' => 'lengkap'])->exists())->toBeTrue()
+        ->and($category->department?->name)->toBe('Engineering');
+    expect(readQuick('1206 req 2 pelicin')['items'][0]['kind'])->toBe($kind->key);
+
+    // Token hanya sekali pakai.
+    $this->post(route('admin.quick-terms.import.save'), ['token' => $m[1]])->assertSessionHasErrors('import', null, 'quick');
+});
+
+it('refuses a file with errors and saves nothing', function () {
+    loggedIn($this->admin);
+    $file = kamusXlsx(['Kata' => [['Kelompok', 'Jenis / kategori', 'Kata'], ['Ngawur', '', 'abc'], ['Permintaan', 'Tidak Ada', 'xyz'], ['Kata minta', '', 'a']]]);
+    $page = $this->post(route('admin.quick-terms.import'), ['file' => $file])->assertOk()->assertSee('3 kesalahan')->assertDontSee('name="token"', false);
+    expect(QuickTerm::where('term', 'xyz')->exists())->toBeFalse();
+});

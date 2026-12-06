@@ -28,6 +28,16 @@
             <h1 class="text-page">{{ __('Kamus ketik bebas') }}</h1>
             <p class="mt-1 text-sm text-slate-500">{{ __('Kata yang dibaca sistem saat petugas mengetik di obrolan, mis. "1206 req 2 mw" atau "305 ac tidak dingin". Perubahan langsung berlaku.') }}</p>
         </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <a href="{{ route('admin.quick-terms.export') }}" class="btn-secondary btn-sm">{{ __('Ekspor Excel') }}</a>
+            <form method="POST" action="{{ route('admin.quick-terms.import') }}" enctype="multipart/form-data" class="inline">
+                @csrf
+                <label class="btn-secondary btn-sm cursor-pointer">{{ __('Impor Excel') }}<input type="file" name="file" accept=".xlsx" class="sr-only" onchange="this.form.submit()"></label>
+            </form>
+        </div>
+        @if ($errors->quick->has('import') || $errors->has('file'))
+            <p class="basis-full rounded-xl bg-rose-50 px-4 py-2 text-sm text-rose-700">{{ $errors->quick->first('import') ?: $errors->first('file') }}</p>
+        @endif
         <p class="flex flex-wrap gap-2 text-xs text-slate-600">
             <span class="rounded-full bg-white px-3 py-1 ring-1 ring-slate-200"><b class="tabular-nums">{{ $activeKinds->count() }}</b> {{ __('jenis permintaan') }}</span>
             <span class="rounded-full bg-white px-3 py-1 ring-1 ring-slate-200"><b class="tabular-nums">{{ $activeCategories->count() }}</b> {{ __('kategori kendala') }}</span>

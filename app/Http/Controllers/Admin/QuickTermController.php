@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Chat\QuickEntry;
+use App\Chat\QuickTermImport;
 use App\Http\Controllers\Controller;
 use App\Models\GuestRequest;
 use App\Models\GuestRequestKind;
@@ -168,6 +169,41 @@ class QuickTermController extends Controller
         $data['label'] = trim(preg_replace('~\s+~u', ' ', $data['label']));
 
         return $data;
+    }
+
+    /** Ekspor seluruh kamus (kata, jenis permintaan, kategori kendala) ke Excel; berkas yang sama bisa diubah lalu diimpor lagi. */
+    public function export(): \Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        Gate::authorize('manage-access');
+
+        return \App\Reports\ExcelReport::download('kamus-ketik-bebas-'.now()->format('Y-m-d').'.xlsx', QuickTermImport::export());
+    }
+
+    /** Impor langkah 1: periksa berkas dan tampilkan ringkasan (belum menyimpan apa pun). */
+    public function import(Request $request): View|RedirectResponse
+    {
+        Gate::authorize('manage-access');
+        $request->validate(['file' => ['required', 'file', 'mimes:xlsx', 'max:2048']], [
+            'file.required' => __('Pilih berkas Excel (.xlsx) dulu.'), 'file.mimes' => __('Gunakan berkas .xlsx hasil ekspor kamus.'), 'file.max' => __('Berkas terlalu besar (maksimal 2 MB).'),
+        ]);
+        $plan = app(QuickTermImport::class)->parse($request->file('file')->getRealPath());
+        $token = \Illuminate\Support\Str::random(24);
+        $plan['errors'] === [] && \Illuminate\Support\Facades\Cache::put('kamus.impor.'.$token, ['user' => $request->user()->id, 'plan' => $plan], now()->addMinutes(30));
+
+        return view('admin.quick-terms-import', ['plan' => $plan, 'token' => $token, 'labels' => QuickTermImport::LABELS]);
+    }
+
+    /** Impor langkah 2: simpan rencana yang sudah diperiksa (hanya oleh yang mengunggahnya, 30 menit). */
+    public function importSave(Request $request): RedirectResponse
+    {
+        Gate::authorize('manage-access');
+        $saved = \Illuminate\Support\Facades\Cache::pull('kamus.impor.'.$request->input('token'));
+        if (! $saved || $saved['user'] !== $request->user()->id) {
+            return redirect()->route('admin.quick-terms.index')->withErrors(['import' => __('Hasil pemeriksaan sudah kedaluwarsa. Unggah berkasnya lagi.')], 'quick');
+        }
+        $count = app(QuickTermImport::class)->apply($saved['plan']);
+
+        return redirect()->route('admin.quick-terms.index')->with('status', __('Impor selesai: :t kata, :k jenis permintaan, :c kategori kendala ditambahkan.', ['t' => $count['terms'], 'k' => $count['kinds'], 'c' => $count['categories']]));
     }
 
     public function destroy(QuickTerm $term): RedirectResponse
