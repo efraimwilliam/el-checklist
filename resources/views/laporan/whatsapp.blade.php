@@ -89,7 +89,7 @@
                                 <td data-v="{{ $task->sent_at->timestamp }}" class="{{ $th }} whitespace-nowrap tabular-nums">@if ($multiDay)<span class="block text-xs text-slate-500">{{ $task->sent_at->translatedFormat('D, d M') }}</span>@endif{{ $task->sent_at->format('H:i') }}</td>
                                 <td data-v="{{ $task->room }}" class="{{ $th }} font-semibold tabular-nums">{{ $task->room }}</td>
                                 <td data-v="{{ \Illuminate\Support\Str::lower($task->kind.' '.$task->summary) }}" class="{{ $th }} min-w-64">
-                                    <p class="font-medium text-slate-900">{{ $task->kind === 'issue' ? __('Kendala') : __('Permintaan') }}: {{ $task->summary }}</p>
+                                    <p class="font-medium text-slate-900">{{ $task->kind === 'issue' ? __('Kendala') : __('Permintaan') }}: {{ $task->summary }}@if ($task->needs_review) <span class="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900" title="{{ __('Tidak terbaca kamus, dicatat karena menyebut nomor kamar. Periksa kategorinya, atau tandai Bukan tugas.') }}">{{ __('perlu dicek') }}</span>@endif</p>
                                     <p class="mt-0.5 whitespace-pre-line text-xs text-slate-500">{{ \Illuminate\Support\Str::limit($task->body, 240) }}</p>
                                     @if ($photos->get($task->id))<p class="mt-1 inline-flex items-center gap-1 rounded-full bg-gold-50 px-2 py-0.5 text-xs font-medium text-slate-700"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-2h6l2 2h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>{{ $photos->get($task->id)->count() }} {{ __('foto') }}</p>@endif
                                     @if ($task->group_label)<p class="mt-0.5 text-xs text-slate-400">{{ $task->group_label }}</p>@endif
@@ -190,6 +190,7 @@
                                 <option value="baru" @selected($current === 'baru')>{{ __('Terbuka (belum diambil)') }}</option>
                                 <option value="diambil" @selected($current === 'diambil')>{{ __('Diambil / sedang dikerjakan') }}</option>
                                 <option value="selesai" @selected($current === 'selesai')>{{ __('Selesai') }}</option>
+                                <option value="bukan_tugas">{{ __('Bukan tugas (hapus dari Kendala / Permintaan)') }}</option>
                             </select>
                         </label>
                         <label class="block text-sm text-slate-600">{{ __('Diambil oleh') }}

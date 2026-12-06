@@ -119,11 +119,21 @@ class WhatsAppRecap
         $messages = WhatsAppMessage::whereDate('date', $date)->orderBy('sent_at')->orderBy('id')->get();
         $reads = [];
         foreach ($messages as $message) {
-            $message->fill(['kind' => null, 'room' => null, 'summary' => null, 'claimed_by' => null, 'claimed_at' => null, 'done_by' => null, 'done_at' => null, 'guessed' => false, 'category' => null]);
+            $message->fill(['kind' => null, 'room' => null, 'summary' => null, 'claimed_by' => null, 'claimed_at' => null, 'done_by' => null, 'done_at' => null, 'guessed' => false, 'category' => null, 'needs_review' => false]);
+            if ($message->dismissed_at) { // ditandai "Bukan tugas" oleh atasan: tidak dibaca lagi
+                $message->category = 'dismissed';
+
+                continue;
+            }
             // Reaksi emoji ke pesan lain ('[Reaction: 🔥 to AC2E79...]') bukan pesan kerja; ID-nya bisa terbaca sebagai 'AC' + nomor kamar.
             $read = str_starts_with($message->body, '[Reaction:') ? ['type' => null] : $this->reader->read($message->body);
             if ($read['type'] === 'lost') {
                 $reads[$message->id] = $read;
+            }
+            if ($read['type'] === null && ($read['room'] ?? null) && $this->unreadReport($message->body, $read)) {
+                // Laporan berkamar yang tidak terbaca kamus (mis. "Repaint wall moldy 1208" + foto): tetap dicatat sebagai kendala Lainnya, perlu dicek.
+                $read = ['type' => 'issue', 'category' => \App\Models\IssueCategory::where('name', 'Lainnya')->first(), 'priority' => 'biasa'] + $read;
+                $message->needs_review = true;
             }
             if (in_array($read['type'], ['request', 'issue'], true)) {
                 $reads[$message->id] = $read;
@@ -153,7 +163,7 @@ class WhatsAppRecap
             }
         }
 
-        foreach ($messages->whereNull('kind') as $other) {
+        foreach ($messages->whereNull('kind')->where('category', '!=', 'dismissed') as $other) {
             $other->category = WhatsAppClassifier::classify($other->body, ($reads[$other->id]['type'] ?? null), isset($acted[$other->id]));
         }
 
@@ -281,6 +291,16 @@ class WhatsAppRecap
             $record->forceFill(['status' => $claimed, 'claimed_at' => $task->claimed_at, 'claimer_name' => $task->claimed_by]);
         }
         $record->isDirty() && $record->save();
+    }
+
+    /** Pesan berkamar yang bukan balasan copy / done, bukan info / obrolan / barang tertinggal / chronology = laporan yang belum dikenal kamus. */
+    private function unreadReport(string $body, array $read): bool
+    {
+        if (str_starts_with($body, '[Reaction:') || trim($body) === '[media]' || $this->reader->replyAction(preg_replace(self::ROOM, ' ', $body))) {
+            return false;
+        }
+
+        return WhatsAppClassifier::classify($body, $read['type'], false) === 'unknown';
     }
 
     /** Nama orang di pesan: inisial petugas di akhir ("*eka"), selain itu nama WA. */

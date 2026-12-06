@@ -391,7 +391,7 @@ it('downloads only task-related WhatsApp photos, attaches them to the issue and 
     loggedIn(userWithRole(Role::Admin));
     $remote = \App\Models\WhatsAppPhoto::where('remote_id', 'aaaaaaaaaaaaaaaa')->first();
     $this->get(route('laporan.whatsapp.photo', $remote))->assertOk()->assertHeader('Content-Type', 'image/jpeg');
-    $this->get(route('laporan.whatsapp', ['tanggal' => '2026-11-29']))->assertOk()->assertSee('Foto dari grup');
+    $this->get(route('laporan.whatsapp', ['tanggal' => '2026-11-29']))->assertOk()->assertSee('Foto dari grup')->assertSee('2 foto');
     $this->get(route('kamar.issues.show', $issue))->assertOk()->assertSee('Foto dari grup WhatsApp');
 
     // Masa simpan: berkas dihapus.
@@ -422,4 +422,39 @@ it('does nothing about photos when Aizen does not announce the photo feature or 
         expect(\App\Models\WhatsAppPhoto::value('status'))->toBe($expected);
     }
     expect(\App\Models\RoomIssuePhoto::count())->toBe(0);
+});
+
+it('records every room report from the group: dictionary words for walls / loose parts, the rest as an issue that needs review', function () {
+    foreach (['1208', '1110', '1213'] as $number) {
+        Room::create(['number' => $number, 'sort' => 9]);
+    }
+    $at = fn (string $time) => Carbon::parse("2026-11-29 $time", 'Asia/Makassar')->timestamp;
+    $m = fn (string $time, string $id, string $text) => ['t' => $at($time), 'n' => 'AdiKusuma', 'i' => $id, 'm' => $text, 'u' => 'foto'];
+    $recap = app(\App\Reports\WhatsAppRecap::class);
+    $recap->store('2026-11-29', [['id' => 'g@g.us', 'label' => 'RD', 'messages' => [
+        $m('10:59:00', 'W1', 'Silend moldy 1213 vc ea'),
+        $m('11:22:00', 'W2', 'Repaint wall moldy 1208'),
+        $m('11:36:00', 'W3', 'Engg 1110 lepas'),
+        $m('11:40:00', 'W4', '1206 sudah dicek bareng tamu ya'),
+        $m('11:45:00', 'W5', 'Arrival 1206 VIP jam 2'),
+        $m('11:50:00', 'W6', '1208 done'),
+    ]]]);
+    $recap->process('2026-11-29');
+    $rows = WhatsAppMessage::get()->keyBy('message_id');
+
+    expect($rows['W1'])->kind->toBe('issue')->summary->toBe('Dinding & cat')->needs_review->toBeFalse()
+        ->and($rows['W2'])->summary->toBe('Dinding & cat')
+        ->and($rows['W3'])->summary->toBe('Perabot')
+        ->and($rows['W4'])->kind->toBe('issue')->summary->toBe('Lainnya')->needs_review->toBeTrue()
+        ->and($rows['W5'])->kind->toBeNull()->category->toBe('info')
+        ->and($rows['W6'])->kind->toBeNull()->category->toBe('reply');
+    expect(RoomIssue::count())->toBe(4);
+
+    loggedIn(userWithRole(Role::Hr));
+    $this->get(route('laporan.whatsapp', ['tanggal' => '2026-11-29']))->assertSee('perlu dicek');
+    $this->post(route('laporan.whatsapp.status', $rows['W4']), ['status' => 'bukan_tugas'])->assertRedirect();
+    expect(RoomIssue::count())->toBe(3)->and($rows['W4']->fresh())->category->toBe('dismissed')->kind->toBeNull();
+
+    $recap->process('2026-11-29'); // tarikan ulang tidak menghidupkannya lagi
+    expect(RoomIssue::count())->toBe(3)->and($rows['W4']->fresh()->category)->toBe('dismissed');
 });

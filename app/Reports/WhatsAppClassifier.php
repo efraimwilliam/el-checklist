@@ -9,7 +9,7 @@ namespace App\Reports;
  */
 final class WhatsAppClassifier
 {
-    public const CATEGORIES = ['lost', 'chronology', 'reply', 'info', 'chat', 'unknown'];
+    public const CATEGORIES = ['lost', 'chronology', 'reply', 'info', 'chat', 'unknown', 'dismissed'];
 
     private const INFO = '~\b(arrival|arrivals|departure|departures|dep|arr|vip|house\s*count|occupancy|occ|forecast|briefing|reminder|fyi|info|infokan|jadwal|schedule|meeting|event|rooming|breakfast|group|grup|pax|check[\s-]?in|check[\s-]?out|late\s*checkout|early\s*check|wajib|mohon|harap|sop|handover|hand\s*over|shift|libur|cuti)\b~iu';
 
@@ -49,6 +49,6 @@ final class WhatsAppClassifier
     /** @return array<string, string> */
     public static function labels(): array
     {
-        return ['lost' => __('Barang tertinggal'), 'chronology' => __('Chronology Report'), 'reply' => __('Balasan copy / done'), 'info' => __('Info operasional'), 'chat' => __('Obrolan biasa'), 'unknown' => __('Belum terbaca')];
+        return ['lost' => __('Barang tertinggal'), 'chronology' => __('Chronology Report'), 'reply' => __('Balasan copy / done'), 'info' => __('Info operasional'), 'chat' => __('Obrolan biasa'), 'unknown' => __('Belum terbaca'), 'dismissed' => __('Ditandai bukan tugas')];
     }
 }

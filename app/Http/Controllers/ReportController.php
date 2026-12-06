@@ -365,14 +365,28 @@ class ReportController extends Controller
     {
         Gate::authorize('view-checklists');
         $data = $request->validate([
-            'status' => ['required', 'in:baru,diambil,selesai'],
+            'status' => ['required', 'in:baru,diambil,selesai,bukan_tugas'],
             'claimer' => ['nullable', 'string', 'max:120'],
             'completer' => ['nullable', 'string', 'max:120'],
         ]);
         $ref = sha1($whatsappMessage->group_id.'|'.$whatsappMessage->message_id);
         $records = collect([RoomIssue::firstWhere('source_ref', $ref)])->filter()->merge(\App\Models\GuestRequest::where('source_ref', 'like', $ref.'#%')->get());
+        abort_unless($records->every(fn ($r) => self::canCloseWhatsapp($request->user(), $r->assigned_department_id)) && self::canCloseWhatsapp($request->user()), 403);
+        if ($data['status'] === 'bukan_tugas') {
+            // Salah tangkap (mis. kabar biasa yang menyebut kamar): baris resmi dihapus (tercatat di Log aplikasi) dan pesan tidak dibaca lagi.
+            foreach ($records as $r) {
+                if ($r instanceof RoomIssue) {
+                    foreach (\App\Models\RoomIssuePhoto::whereIn('room_issue_update_id', $r->updates()->pluck('id'))->pluck('path') as $path) {
+                        \Illuminate\Support\Facades\Storage::disk(config('checklist.photos.disk'))->delete($path);
+                    }
+                }
+                $r->delete();
+            }
+            $whatsappMessage->forceFill(['dismissed_at' => now(), 'kind' => null, 'category' => 'dismissed', 'needs_review' => false])->save();
+
+            return back()->with('status', __('Ditandai bukan tugas.'));
+        }
         abort_if($records->isEmpty(), 404);
-        abort_unless($records->every(fn ($r) => self::canCloseWhatsapp($request->user(), $r->assigned_department_id)), 403);
 
         $claimer = trim((string) ($data['claimer'] ?? '')) ?: null;
         $completer = trim((string) ($data['completer'] ?? '')) ?: null;
