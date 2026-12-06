@@ -90,19 +90,24 @@
             $menu[] = $link(__('Obrolan'), 'chat.index', $is('chat.*'), $unreadChats);
         }
         if ($can('reports')) {
-            $menu[] = ['label' => __('Laporan'), 'active' => $is('laporan.*'), 'count' => 0, 'items' => array_values(array_filter([
-                $link(__('Ringkasan'), 'laporan.index', $is('laporan.index')),
+            // Dua kelompok: Checklist (isian harian) dan Operasional (Kendala / Permintaan / WhatsApp). 'group' = di panel HP ditampilkan sebagai sub-judul + anak-anaknya.
+            $reportChecklist = [
                 $link(__('Masalah & Pending'), 'laporan.issues', $is('laporan.issues', 'laporan.task', 'laporan.followup')),
                 $link(__('Parameter'), 'laporan.parameters', $is('laporan.parameters')),
                 $link(__('Bulanan'), 'laporan.monthly', $is('laporan.monthly')),
                 $can('room-issues') ? $link(__('Peta kamar'), 'laporan.rooms', $is('laporan.rooms', 'laporan.room')) : null,
-                $can('guest-requests') ? $link(__('Permintaan tamu'), 'laporan.requests', $is('laporan.requests')) : null,
-                \App\Reports\WhatsAppRecap::enabled() ? $link(__('Grup WhatsApp'), 'laporan.whatsapp', $is('laporan.whatsapp', 'laporan.whatsapp.accuracy'), 0, [], [
-                    $link(__('Rekap grup'), 'laporan.whatsapp', $is('laporan.whatsapp')),
-                    $link(__('Akurasi pembacaan pesan'), 'laporan.whatsapp.accuracy', $is('laporan.whatsapp.accuracy')),
-                ]) : null,
-                $can('guest-requests') || $can('room-issues') ? $link(__('Insight'), 'laporan.insight', $is('laporan.insight')) : null,
                 $link(__('Data'), 'laporan.data', $is('laporan.data', 'laporan.data.export')),
+            ];
+            $reportOps = array_values(array_filter([
+                $can('guest-requests') ? $link(__('Permintaan tamu'), 'laporan.requests', $is('laporan.requests')) : null,
+                \App\Reports\WhatsAppRecap::enabled() ? $link(__('Grup WhatsApp'), 'laporan.whatsapp', $is('laporan.whatsapp', 'laporan.whatsapp.accuracy')) : null,
+                $can('guest-requests') || $can('room-issues') ? $link(__('Insight'), 'laporan.insight', $is('laporan.insight')) : null,
+            ]));
+            $group = fn (string $label, array $children) => $children ? ['group' => true] + $link($label, $children[0]['route'], (bool) array_filter($children, fn ($c) => $c['active']), 0, $children[0]['params'], $children) : null;
+            $menu[] = ['label' => __('Laporan'), 'active' => $is('laporan.*'), 'count' => 0, 'items' => array_values(array_filter([
+                $link(__('Ringkasan'), 'laporan.index', $is('laporan.index')),
+                $group(__('Checklist'), $reportChecklist),
+                $group(__('Operasional'), $reportOps),
             ]))];
         }
         if ($can('manage-team-tasks') || $can('manage-tasks')) {
@@ -225,7 +230,14 @@
                     @isset($entry['items'])
                         <p class="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-white/40">{{ $entry['label'] }}</p>
                         @foreach ($entry['items'] as $item)
-                            <a href="{{ route($item['route'], $item['params']) }}" class="{{ $drawerLink($item['active']) }}" @if ($item['active']) aria-current="page" @endif>{{ $item['label'] }}<x-ui.count :n="$item['count']" /></a>
+                            @if ($item['group'] ?? false)
+                                <p class="px-3 pb-0.5 pt-2 text-[11px] text-white/40">{{ $item['label'] }}</p>
+                                @foreach ($item['children'] as $child)
+                                    <a href="{{ route($child['route'], $child['params']) }}" class="{{ $drawerLink($child['active']) }} pl-6" @if ($child['active']) aria-current="page" @endif>{{ $child['label'] }}</a>
+                                @endforeach
+                            @else
+                                <a href="{{ route($item['route'], $item['params']) }}" class="{{ $drawerLink($item['active']) }}" @if ($item['active']) aria-current="page" @endif>{{ $item['label'] }}<x-ui.count :n="$item['count']" /></a>
+                            @endif
                         @endforeach
                     @else
                         {{-- Tautan tunggal sesudah kelompok: garis pemisah supaya tidak terbaca sebagai bagian kelompok itu. --}}
