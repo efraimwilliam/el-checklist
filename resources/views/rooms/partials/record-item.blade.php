@@ -18,7 +18,7 @@
         <ul class="mt-2 space-y-1 border-l-2 border-slate-200 pl-3 text-slate-700">
             @foreach ($work as $entry)
                 <li><span class="text-xs text-slate-500">{{ $entry->created_at->translatedFormat('d M H:i') }} · {{ $entry->user?->name() ?? '—' }}:</span> {{ $entry->body }}
-                    @if ($entry->photos->isNotEmpty())<span class="mt-1 flex flex-wrap gap-1.5">@foreach ($entry->photos as $photo)<a href="{{ route('kamar.issues.photo', [$past, $photo]) }}" target="_blank" rel="noopener"><img src="{{ route('kamar.issues.photo', [$past, $photo]) }}" alt="{{ __('Foto pekerjaan') }}" loading="lazy" class="h-14 w-14 rounded-lg object-cover ring-1 ring-slate-200"></a>@endforeach</span>@endif
+                    @if ($entry->photos->isNotEmpty())<span class="mt-1 flex flex-wrap gap-1.5">@foreach ($entry->photos as $photo)@if ($photo->kind === 'video')<video src="{{ route('kamar.issues.photo', [$past, $photo]) }}" controls preload="metadata" playsinline class="h-24 max-w-full rounded-lg bg-black"></video>@else<a href="{{ route('kamar.issues.photo', [$past, $photo]) }}" target="_blank" rel="noopener"><img src="{{ route('kamar.issues.photo', [$past, $photo]) }}" alt="{{ __('Foto pekerjaan') }}" loading="lazy" class="h-14 w-14 rounded-lg object-cover ring-1 ring-slate-200"></a>@endif @endforeach</span>@endif
                 </li>
             @endforeach
         </ul>

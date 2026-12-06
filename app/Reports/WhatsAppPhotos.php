@@ -119,8 +119,8 @@ class WhatsAppPhotos
     /** Pasang foto yang sudah terunduh ke tugasnya (bila baris resminya sudah ada; kalau belum, dicoba lagi jalan berikutnya). */
     private function attach(WhatsAppPhoto $photo): void
     {
-        if ($photo->kind === 'video') {
-            $photo->update(['attached_at' => now()]); // video tampil di panel dan linimasa percakapan, tidak dipasang ke riwayat kendala
+        if ($photo->kind === 'video' && $photo->role === 'lost') {
+            $photo->update(['attached_at' => now()]); // video barang tertinggal belum dipasang (hanya foto yang jadi foto barang)
 
             return;
         }
@@ -143,12 +143,14 @@ class WhatsAppPhotos
                 $item->forceFill(['photo_path' => $path])->save();
             }
         } elseif ($issue = RoomIssue::firstWhere('source_ref', $ref)) {
+            $video = $photo->kind === 'video';
+            $what = $video ? 'Video' : 'Foto';
             $update = (new RoomIssueUpdate)->forceFill(['room_issue_id' => $issue->id, 'user_id' => null, 'kind' => 'foto_wa',
-                'body' => ($photo->role === 'reply' ? __('Foto balasan dari grup WhatsApp') : __('Foto laporan dari grup WhatsApp')).($who ? ' ('.$who.')' : ''), 'created_at' => $photo->sent_at]);
+                'body' => ($photo->role === 'reply' ? "$what balasan dari grup WhatsApp" : "$what laporan dari grup WhatsApp").($who ? ' ('.$who.')' : ''), 'created_at' => $photo->sent_at]);
             $update->save();
-            $path = "room-issue-photos/{$issue->id}/".Str::uuid().'.jpg';
+            $path = "room-issue-photos/{$issue->id}/".Str::uuid().($video ? '.mp4' : '.jpg');
             $this->disk()->copy($photo->path, $path);
-            $update->photos()->create(['path' => $path, 'size' => $this->disk()->size($path), 'created_by' => null]);
+            $update->photos()->create(['path' => $path, 'size' => $this->disk()->size($path), 'created_by' => null, 'kind' => $video ? 'video' : 'photo']);
         } elseif (! \App\Models\GuestRequest::where('source_ref', 'like', $ref.'#%')->exists()) {
             return; // belum ada baris resmi: coba lagi nanti
         }

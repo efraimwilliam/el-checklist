@@ -393,14 +393,22 @@ class RoomIssueController extends Controller
     }
 
     /** Foto bukti pekerjaan. Terbuka untuk semua pengguna kendala kamar (track record kamar juga terbuka untuk mereka). */
-    public function photo(RoomIssue $issue, RoomIssuePhoto $photo): Response
+    public function photo(RoomIssue $issue, RoomIssuePhoto $photo): \Symfony\Component\HttpFoundation\Response
     {
         Gate::authorize('room-issues');
         abort_unless($photo->entry?->room_issue_id === $issue->id, 404);
+        $headers = ['Cache-Control' => 'private, max-age=3600', 'X-Content-Type-Options' => 'nosniff'];
+        if ($photo->kind === 'video') {
+            // Berkas, bukan isi di memori: mendukung permintaan Range (iPhone menolak memutar video tanpa itu).
+            $disk = \Illuminate\Support\Facades\Storage::disk(config('checklist.photos.disk'));
+            abort_unless($disk->exists($photo->path), 404);
+
+            return response()->file($disk->path($photo->path), $headers + ['Content-Type' => 'video/mp4']);
+        }
         $bytes = $this->photos->contents($photo);
         abort_if($bytes === null, 404);
 
-        return response($bytes, 200, ['Content-Type' => 'image/jpeg', 'Cache-Control' => 'private, max-age=3600', 'X-Content-Type-Options' => 'nosniff']);
+        return response($bytes, 200, $headers + ['Content-Type' => 'image/jpeg']);
     }
 
     /**

@@ -542,9 +542,17 @@ it('downloads short task-related WhatsApp videos only, validates them as MP4 and
     expect(\App\Models\WhatsAppPhoto::pluck('status', 'remote_id')->all())->toBe(['aaaaaaaaaaaaaaa1' => 'ok', 'aaaaaaaaaaaaaaa4' => 'ignored', 'aaaaaaaaaaaaaaa5' => 'failed']);
     expect($served)->toBe(['aaaaaaaaaaaaaaa1', 'aaaaaaaaaaaaaaa5']); // hanya yang sah, sekali
 
+    // Video kendala (V1) dipasang ke riwayat kendala sebagai video, sekali.
+    $issue = RoomIssue::first();
+    $videoPhoto = \App\Models\RoomIssuePhoto::where('kind', 'video')->first();
+    expect($issue->updates()->where('kind', 'foto_wa')->count())->toBe(1)->and($videoPhoto)->not->toBeNull();
+    expect(\Illuminate\Support\Facades\Storage::disk('local')->exists($videoPhoto->path))->toBeTrue();
+
     loggedIn(userWithRole(Role::Admin));
     $video = \App\Models\WhatsAppPhoto::where('remote_id', 'aaaaaaaaaaaaaaa1')->first();
     $this->get(route('laporan.whatsapp.photo', $video))->assertOk()->assertHeader('Content-Type', 'video/mp4');
     $this->get(route('laporan.whatsapp.photo', $video), ['Range' => 'bytes=0-9'])->assertStatus(206);
     $this->get(route('laporan.whatsapp', ['tanggal' => '2026-11-29']))->assertOk()->assertSee('<video', false)->assertSee('1 foto / video');
+    $this->get(route('kamar.issues.show', $issue))->assertOk()->assertSee('<video', false)->assertSee('Video laporan dari grup WhatsApp');
+    $this->get(route('kamar.issues.photo', [$issue, $videoPhoto]))->assertOk()->assertHeader('Content-Type', 'video/mp4');
 });

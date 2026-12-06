@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /** Foto bukti pada satu catatan pekerjaan kendala kamar. */
 class RoomIssuePhoto extends Model
 {
-    protected $fillable = ['room_issue_update_id', 'path', 'size', 'created_by'];
+    protected $fillable = ['room_issue_update_id', 'path', 'size', 'created_by', 'kind'];
 
     public function entry(): BelongsTo
     {
