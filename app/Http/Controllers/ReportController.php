@@ -339,7 +339,43 @@ class ReportController extends Controller
             'queue' => $queue->orderByDesc('needs_review')->orderByDesc('sent_at')->limit(20)->get(),
             'wrong' => \App\Models\WhatsAppReview::with('message')->whereIn('system_label', ['kendala', 'permintaan', 'lost'])->where('is_correct', false)->latest('id')->limit(20)->get(),
             'canReview' => self::canCloseWhatsapp($request->user()),
+            'culprits' => $this->culpritTerms(),
+            'canEditTerms' => Gate::allows('manage-access'),
         ]);
+    }
+
+    /**
+     * Kata kamus yang ikut terbaca di pesan yang dinilai salah (Salah jenis / Bukan tugas), dihitung per kata: kata yang sering muncul
+     * di pesan salah adalah calon untuk dihapus dari kamus. Kata yang juga ada di pesan yang dinilai Benar ditampilkan sebagai pembanding.
+     *
+     * @return \Illuminate\Support\Collection<int, array{term: \App\Models\QuickTerm, wrong: int, right: int, sample: ?string}>
+     */
+    private function culpritTerms(): \Illuminate\Support\Collection
+    {
+        $reviews = \App\Models\WhatsAppReview::with('message:id,body')->whereIn('system_label', ['kendala', 'permintaan', 'lost'])->latest('id')->limit(1000)->get()->filter(fn ($r) => $r->message?->body);
+        $terms = \App\Models\QuickTerm::whereIn('group', ['request_word', 'item', 'issue', 'lost'])->get();
+        $rows = [];
+        foreach ($terms as $term) {
+            $pattern = '~'.\App\Models\QuickTerm::pattern($term->term).'~iu';
+            $wrong = $right = 0;
+            $sample = null;
+            foreach ($reviews as $r) {
+                if (! preg_match($pattern, $r->message->body)) {
+                    continue;
+                }
+                if ($r->is_correct) {
+                    $right++;
+                } else {
+                    $wrong++;
+                    $sample ??= $r->message->body;
+                }
+            }
+            if ($wrong > 0) {
+                $rows[] = ['term' => $term, 'wrong' => $wrong, 'right' => $right, 'sample' => $sample];
+            }
+        }
+
+        return collect($rows)->sortBy([['wrong', 'desc'], ['right', 'asc']])->take(15)->values();
     }
 
     /** Satu ketukan: benar / bukan_tugas (data resmi dihapus, seperti Ubah status) / salah_jenis (bahan perbaikan kamus). HOD / HR / Administrator. */

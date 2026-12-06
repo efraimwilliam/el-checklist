@@ -71,3 +71,28 @@ it('shows the accuracy page as a submenu of Grup WhatsApp', function () {
     loggedIn(userWithRole(Role::Admin));
     $this->get(route('laporan.whatsapp'))->assertOk()->assertSee('Rekap grup')->assertSee(route('laporan.whatsapp.accuracy'));
 });
+
+it('lists dictionary words that appear in wrongly read messages, admin can delete them', function () {
+    \App\Models\QuickTerm::query()->delete();
+    $term = \App\Models\QuickTerm::create(['group' => 'issue', 'target' => (string) IssueCategory::firstOrCreate(['name' => 'Perabot'])->id, 'term' => 'rusak']);
+    $bad = waMsg('W1', 'kamar 1213 sudah rusak parah katanya', ['kind' => 'issue']);
+    $good = waMsg('W2', 'AC 1214 rusak', ['kind' => 'issue']);
+    WhatsAppReview::create(['whatsapp_message_id' => $bad->id, 'system_label' => 'kendala', 'correct_label' => 'salah_jenis', 'is_correct' => false]);
+    WhatsAppReview::create(['whatsapp_message_id' => $good->id, 'system_label' => 'kendala', 'correct_label' => 'benar', 'is_correct' => true]);
+
+    loggedIn(userWithRole(Role::Admin));
+    $this->get(route('laporan.whatsapp.accuracy'))->assertOk()->assertSee('Kata yang sering ada di pesan salah')->assertSee('rusak')->assertSee(route('admin.quick-terms.destroy', $term));
+
+    $this->delete(route('admin.quick-terms.destroy', $term))->assertRedirect();
+    $this->get(route('laporan.whatsapp.accuracy'))->assertOk()->assertDontSee('Kata yang sering ada di pesan salah');
+});
+
+it('hides the delete button from HR on the dictionary words card', function () {
+    \App\Models\QuickTerm::query()->delete();
+    \App\Models\QuickTerm::create(['group' => 'issue', 'target' => (string) IssueCategory::firstOrCreate(['name' => 'Perabot'])->id, 'term' => 'rusak']);
+    $bad = waMsg('W1', 'sudah rusak', ['kind' => 'issue']);
+    WhatsAppReview::create(['whatsapp_message_id' => $bad->id, 'system_label' => 'kendala', 'correct_label' => 'salah_jenis', 'is_correct' => false]);
+
+    loggedIn(userWithRole(Role::Hr));
+    $this->get(route('laporan.whatsapp.accuracy'))->assertOk()->assertSee('Kata yang sering ada di pesan salah')->assertDontSee('Hapus dari kamus');
+});

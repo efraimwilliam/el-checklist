@@ -64,6 +64,34 @@
         @endif
     </section>
 
+    @if ($culprits->isNotEmpty())
+        <section class="mb-8">
+            <h2 class="text-section">{{ __('Kata yang sering ada di pesan salah') }}</h2>
+            <p class="text-sm text-slate-500">{{ __('Kata kamus yang ikut terbaca di pesan yang dinilai Salah jenis / Bukan tugas. Bila "di pesan benar" kecil, kata itu biang salahnya: hapus dari kamus.') }}</p>
+            <div class="card mt-3 divide-y divide-slate-100">
+                @foreach ($culprits as $c)
+                    <div class="flex flex-wrap items-start justify-between gap-3 p-4 text-sm">
+                        <div class="min-w-0">
+                            <p><span class="rounded-full bg-gold-50 px-2 py-0.5 font-semibold text-slate-900">{{ $c['term']->term }}</span>
+                                <span class="text-xs text-slate-500">{{ __('kelompok') }} {{ $c['term']->group }}</span></p>
+                            <p class="mt-1 text-xs text-slate-500">{{ __('Di pesan salah:') }} <span class="font-semibold text-rose-700">{{ $c['wrong'] }}</span> · {{ __('di pesan benar:') }} <span class="font-semibold text-emerald-700">{{ $c['right'] }}</span></p>
+                            <p class="mt-1 break-words text-xs text-slate-600">“{{ \Illuminate\Support\Str::limit($c['sample'], 160) }}”</p>
+                        </div>
+                        @if ($canEditTerms)
+                            <div class="flex gap-2">
+                                <a class="btn-ghost btn-sm" href="{{ route('admin.quick-terms.index', ['coba' => \Illuminate\Support\Str::limit($c['sample'], 200, '')]) }}">{{ __('Coba di kamus') }}</a>
+                                <form method="POST" action="{{ route('admin.quick-terms.destroy', $c['term']) }}" data-confirm="{{ __('Hapus kata ini dari kamus?') }}">
+                                    @csrf @method('DELETE')
+                                    <x-ui.button variant="danger" size="sm">{{ __('Hapus dari kamus') }}</x-ui.button>
+                                </form>
+                            </div>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+        </section>
+    @endif
+
     @if ($wrong->isNotEmpty())
         <section>
             <h2 class="text-section">{{ __('Yang salah dibaca') }}</h2>
