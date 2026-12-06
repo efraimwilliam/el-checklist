@@ -6,7 +6,7 @@ use App\Reports\WhatsAppClassifier;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** Penilaian manusia atas bacaan otomatis satu pesan grup WhatsApp (Laporan > Grup WhatsApp > Akurasi). */
+/** Penilaian manusia atas bacaan otomatis satu pesan grup WhatsApp (Laporan > Grup WhatsApp > Akurasi pembacaan pesan). */
 class WhatsAppReview extends Model
 {
     protected $table = 'whatsapp_reviews';
@@ -18,14 +18,13 @@ class WhatsAppReview extends Model
         return ['is_correct' => 'boolean'];
     }
 
-    /** Pilihan jawaban benar (tanpa "unknown": penilai selalu memutuskan). 'chat' = bukan tugas / obrolan biasa. */
-    public static function labels(): array
+    /** Penilaian satu ketukan (correct_label): benar, bukan_tugas (data resmi dihapus), salah_jenis (mis. kendala tercatat sebagai permintaan). */
+    public static function verdicts(): array
     {
-        return ['kendala' => __('Kendala'), 'permintaan' => __('Permintaan tamu'), 'lost' => __('Barang tertinggal'), 'chronology' => __('Chronology Report'),
-            'reply' => __('Balasan copy / done'), 'checkout' => __('Check-out'), 'info' => __('Info operasional'), 'chat' => __('Bukan tugas / obrolan biasa')];
+        return ['benar' => __('Benar'), 'bukan_tugas' => __('Bukan tugas'), 'salah_jenis' => __('Salah jenis')];
     }
 
-    /** Bacaan sistem untuk satu pesan, dalam kosakata labels() (+ 'unknown' = belum terbaca). */
+    /** Bacaan sistem untuk satu pesan: kendala / permintaan / kategori WhatsAppClassifier (lost, ...). */
     public static function systemLabel(WhatsAppMessage $message): string
     {
         return match (true) {
@@ -37,7 +36,7 @@ class WhatsAppReview extends Model
 
     public static function labelName(string $key): string
     {
-        return self::labels()[$key] ?? WhatsAppClassifier::labels()[$key] ?? $key;
+        return ['kendala' => __('Kendala'), 'permintaan' => __('Permintaan tamu')][$key] ?? self::verdicts()[$key] ?? WhatsAppClassifier::labels()[$key] ?? $key;
     }
 
     public function message(): BelongsTo

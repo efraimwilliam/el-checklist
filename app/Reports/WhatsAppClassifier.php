@@ -34,7 +34,7 @@ final class WhatsAppClassifier
             return 'chronology';
         }
         $plain = trim($body);
-        if (! preg_match('/\p{L}{2}/u', $plain) || preg_match('~<?\s*(media|image|video|sticker|audio|document|gif)\s*omitted\s*>?~i', $plain) || str_starts_with($plain, '[Reaction:')) {
+        if (! preg_match('/\p{L}{2}/u', $plain) || self::isPlaceholder($plain) || preg_match('~<?\s*(media|image|video|sticker|audio|document|gif)\s*omitted\s*>?~i', $plain) || str_starts_with($plain, '[Reaction:')) {
             return 'chat';
         }
         if (preg_match(self::CHECKOUT, $plain)) {
@@ -48,6 +48,12 @@ final class WhatsAppClassifier
         }
 
         return 'unknown';
+    }
+
+    /** Penanda media tanpa teks dari Aizen: "[media]", "[image received]", "[video received]", ... */
+    public static function isPlaceholder(string $body): bool
+    {
+        return (bool) preg_match('~^\[(media|image|photo|video|audio|voice|sticker|document|gif)( received)?\]$~i', trim($body));
     }
 
     public static function isChronology(string $body): bool

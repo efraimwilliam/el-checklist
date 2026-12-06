@@ -1,6 +1,9 @@
 <?php
 
 use App\Enums\Role;
+use App\Models\IssueCategory;
+use App\Models\Room;
+use App\Models\RoomIssue;
 use App\Models\WhatsAppMessage;
 use App\Models\WhatsAppReview;
 use Illuminate\Support\Carbon;
@@ -14,38 +17,53 @@ function waMsg(string $id, string $body, array $extra = []): WhatsAppMessage
     return WhatsAppMessage::create($extra + ['group_id' => 'g@g.us', 'message_id' => $id, 'date' => '2026-12-06', 'sent_at' => Carbon::parse('2026-12-06 10:00', 'Asia/Makassar'), 'sender' => 'Adi', 'body' => $body]);
 }
 
-it('records a review, computes accuracy, and offers only unreviewed messages', function () {
-    $a = waMsg('A', 'Silend moldy 1213', ['kind' => 'issue', 'summary' => 'Dinding & cat']);
-    $b = waMsg('B', 'hk bsa dbntu update status kmr', ['category' => 'info']);
-    $c = waMsg('C', 'Perbaiki wall entarance 1207', ['category' => 'unknown']);
-    waMsg('R', '[Reaction: 👍 to X]'); // tidak masuk sampel
+it('queues only recorded messages and records one-tap verdicts', function () {
+    $a = waMsg('A', 'Silend moldy 1213', ['kind' => 'issue', 'summary' => 'Dinding & cat', 'room' => '1213']);
+    $b = waMsg('B', '2238 setup EB', ['kind' => 'request', 'summary' => 'Extra bed']);
+    waMsg('C', 'Terima kasih pak', ['category' => 'chat']);
+    waMsg('I', '[image received]', ['category' => 'chat']);
 
     loggedIn(userWithRole(Role::Hr));
-    $this->get(route('laporan.whatsapp.accuracy'))->assertOk()->assertSee('Silend moldy 1213')->assertDontSee('Reaction');
+    $this->get(route('laporan.whatsapp.accuracy'))->assertOk()->assertSee('Silend moldy 1213')->assertSee('2238 setup EB')
+        ->assertDontSee('Terima kasih pak')->assertDontSee('[image received]');
 
-    $this->post(route('laporan.whatsapp.review', $a), ['label' => 'kendala'])->assertRedirect();
-    $this->post(route('laporan.whatsapp.review', $b), ['label' => 'chat'])->assertRedirect(); // sistem: info, benar: bukan tugas
-    $this->post(route('laporan.whatsapp.review', $a), ['label' => 'kendala'])->assertRedirect(); // ulang = ditimpa, bukan ganda
+    $this->post(route('laporan.whatsapp.review', $a), ['verdict' => 'benar'])->assertRedirect();
+    $this->post(route('laporan.whatsapp.review', $b), ['verdict' => 'salah_jenis'])->assertRedirect();
+    $this->post(route('laporan.whatsapp.review', $a), ['verdict' => 'benar'])->assertRedirect(); // ulang = ditimpa, bukan ganda
 
     expect(WhatsAppReview::count())->toBe(2)
-        ->and(WhatsAppReview::firstWhere('whatsapp_message_id', $a->id))->is_correct->toBeTrue()
-        ->and(WhatsAppReview::firstWhere('whatsapp_message_id', $b->id))->is_correct->toBeFalse()->system_label->toBe('info');
+        ->and(WhatsAppReview::firstWhere('whatsapp_message_id', $a->id))->is_correct->toBeTrue()->system_label->toBe('kendala')
+        ->and(WhatsAppReview::firstWhere('whatsapp_message_id', $b->id))->is_correct->toBeFalse()->correct_label->toBe('salah_jenis');
 
-    $this->get(route('laporan.whatsapp.accuracy'))->assertOk()->assertSee('50%')->assertSee('Perbaiki wall entarance 1207')
-        ->assertSee('Yang salah dibaca')->assertDontSee('Silend moldy 1213');
-    $this->post(route('laporan.whatsapp.review', $c), ['label' => 'tidak-ada'])->assertSessionHasErrors('label');
+    $this->get(route('laporan.whatsapp.accuracy'))->assertOk()->assertSee('50%')->assertSee('Yang salah dibaca')->assertSee('Semua catatan dari grup sudah diperiksa');
+    $this->post(route('laporan.whatsapp.review', $a), ['verdict' => 'lain'])->assertSessionHasErrors('verdict');
 });
 
 it('does not let a GM review', function () {
     $m = waMsg('A', 'Wall moldy 1208', ['kind' => 'issue']);
     loggedIn(userWithRole(Role::Gm));
-    $this->post(route('laporan.whatsapp.review', $m), ['label' => 'kendala'])->assertNotFound();
+    $this->post(route('laporan.whatsapp.review', $m), ['verdict' => 'benar'])->assertNotFound();
     expect(WhatsAppReview::count())->toBe(0);
 });
 
-it('records "Bukan tugas" as a wrong reading', function () {
-    $m = waMsg('A', 'Wall moldy 1208', ['kind' => 'issue']);
+it('"Bukan tugas" deletes the official record and counts as a wrong reading', function () {
+    $room = Room::create(['number' => '1208', 'sort' => 1]);
+    $m = waMsg('A', 'Wall moldy 1208', ['kind' => 'issue', 'room' => '1208']);
+    (new RoomIssue)->forceFill(['room_id' => $room->id, 'category_id' => IssueCategory::firstOrCreate(['name' => 'Lainnya'], ['sort' => 99])->id, 'description' => 'Wall moldy 1208',
+        'status' => 'baru', 'source' => 'whatsapp', 'source_ref' => sha1('g@g.us|A'), 'priority' => 'biasa'])->save();
     loggedIn(userWithRole(Role::Admin));
-    $this->post(route('laporan.whatsapp.status', $m), ['status' => 'bukan_tugas'])->assertRedirect();
-    expect(WhatsAppReview::first())->system_label->toBe('kendala')->correct_label->toBe('chat')->is_correct->toBeFalse();
+    $this->post(route('laporan.whatsapp.review', $m), ['verdict' => 'bukan_tugas'])->assertRedirect();
+    expect(RoomIssue::count())->toBe(0)
+        ->and(WhatsAppReview::first())->system_label->toBe('kendala')->correct_label->toBe('bukan_tugas')->is_correct->toBeFalse()
+        ->and($m->fresh())->category->toBe('dismissed');
+});
+
+it('treats Aizen media placeholders as chat, not unread', function () {
+    expect(\App\Reports\WhatsAppClassifier::classify('[image received]', null, false))->toBe('chat')
+        ->and(\App\Reports\WhatsAppClassifier::classify('[media]', null, false))->toBe('chat');
+});
+
+it('shows the accuracy page as a submenu of Grup WhatsApp', function () {
+    loggedIn(userWithRole(Role::Admin));
+    $this->get(route('laporan.whatsapp'))->assertOk()->assertSee('Rekap grup')->assertSee(route('laporan.whatsapp.accuracy'));
 });

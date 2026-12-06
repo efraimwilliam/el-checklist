@@ -97,7 +97,10 @@
                 $link(__('Bulanan'), 'laporan.monthly', $is('laporan.monthly')),
                 $can('room-issues') ? $link(__('Peta kamar'), 'laporan.rooms', $is('laporan.rooms', 'laporan.room')) : null,
                 $can('guest-requests') ? $link(__('Permintaan tamu'), 'laporan.requests', $is('laporan.requests')) : null,
-                \App\Reports\WhatsAppRecap::enabled() ? $link(__('Grup WhatsApp'), 'laporan.whatsapp', $is('laporan.whatsapp')) : null,
+                \App\Reports\WhatsAppRecap::enabled() ? $link(__('Grup WhatsApp'), 'laporan.whatsapp', $is('laporan.whatsapp', 'laporan.whatsapp.accuracy'), 0, [], [
+                    $link(__('Rekap grup'), 'laporan.whatsapp', $is('laporan.whatsapp')),
+                    $link(__('Akurasi pembacaan pesan'), 'laporan.whatsapp.accuracy', $is('laporan.whatsapp.accuracy')),
+                ]) : null,
                 $can('guest-requests') || $can('room-issues') ? $link(__('Insight'), 'laporan.insight', $is('laporan.insight')) : null,
                 $link(__('Data'), 'laporan.data', $is('laporan.data', 'laporan.data.export')),
             ]))];

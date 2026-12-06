@@ -296,7 +296,7 @@ class WhatsAppRecap
     /** Pesan berkamar yang bukan balasan copy / done, bukan info / obrolan / barang tertinggal / chronology = laporan yang belum dikenal kamus. */
     private function unreadReport(string $body, array $read): bool
     {
-        if (str_starts_with($body, '[Reaction:') || trim($body) === '[media]' || $this->reader->replyAction(preg_replace(self::ROOM, ' ', $body))) {
+        if (str_starts_with($body, '[Reaction:') || WhatsAppClassifier::isPlaceholder($body) || $this->reader->replyAction(preg_replace(self::ROOM, ' ', $body))) {
             return false;
         }
 

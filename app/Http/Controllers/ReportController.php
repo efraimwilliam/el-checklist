@@ -321,38 +321,70 @@ class ReportController extends Controller
         ]);
     }
 
-    /** Akurasi bacaan otomatis grup WhatsApp: angka dari penilaian manusia + sampel acak pesan yang belum dinilai. */
+    /**
+     * Periksa hasil catat grup WhatsApp: hanya pesan yang masuk data resmi (kendala, permintaan, barang tertinggal), "perlu dicek" dulu.
+     * Tiap pesan dinilai satu ketukan (Benar / Bukan tugas / Salah jenis); angka akurasi = ketepatan data resmi, bukan obrolan.
+     */
     public function whatsappAccuracy(Request $request): View
     {
         Gate::authorize('view-checklists');
         abort_unless(\App\Reports\WhatsAppRecap::enabled(), 404);
-        $reviews = \App\Models\WhatsAppReview::query();
-        $perLabel = (clone $reviews)->selectRaw('system_label, COUNT(*) as n, SUM(is_correct) as ok')->groupBy('system_label')->orderByDesc('n')->get();
-        $total = $perLabel->sum('n');
-        // Sampel: pesan sejak AIZEN_SYNC_FROM yang belum dinilai; reaksi, media kosong, dan yang sudah ditandai bukan tugas dilewati.
-        $sample = \App\Models\WhatsAppMessage::where('date', '>=', (string) config('services.aizen.sync_from'))->whereNull('dismissed_at')
-            ->whereDoesntHave('review')->where('body', 'not like', '[Reaction:%')->where('body', '!=', '[media]')->where('body', 'regexp', '[[:alpha:]]{2}')
-            ->inRandomOrder()->limit(10)->get();
+        // Hanya penilaian atas pesan yang dibaca sebagai tugas / barang tertinggal (penilaian lama atas obrolan tidak dihitung).
+        $verdicts = \App\Models\WhatsAppReview::whereIn('system_label', ['kendala', 'permintaan', 'lost'])->selectRaw('correct_label, COUNT(*) as n')->groupBy('correct_label')->pluck('n', 'correct_label');
+        $queue = \App\Models\WhatsAppMessage::where('date', '>=', (string) config('services.aizen.sync_from'))->whereNull('dismissed_at')
+            ->where(fn ($q) => $q->whereNotNull('kind')->orWhere('category', 'lost'))->whereDoesntHave('review');
 
         return view('laporan.whatsapp-akurasi', [
-            'total' => $total, 'correct' => (int) $perLabel->sum('ok'), 'perLabel' => $perLabel, 'sample' => $sample,
-            'wrong' => \App\Models\WhatsAppReview::with('message')->where('is_correct', false)->latest('id')->limit(20)->get(),
+            'verdicts' => $verdicts, 'total' => $verdicts->sum(), 'remaining' => (clone $queue)->count(),
+            'queue' => $queue->orderByDesc('needs_review')->orderByDesc('sent_at')->limit(20)->get(),
+            'wrong' => \App\Models\WhatsAppReview::with('message')->whereIn('system_label', ['kendala', 'permintaan', 'lost'])->where('is_correct', false)->latest('id')->limit(20)->get(),
             'canReview' => self::canCloseWhatsapp($request->user()),
         ]);
     }
 
-    /** Simpan penilaian satu pesan: bacaan sistem benar, atau jawaban yang benar (HOD / HR / Administrator). */
+    /** Satu ketukan: benar / bukan_tugas (data resmi dihapus, seperti Ubah status) / salah_jenis (bahan perbaikan kamus). HOD / HR / Administrator. */
     public function reviewWhatsapp(Request $request, \App\Models\WhatsAppMessage $whatsappMessage): RedirectResponse
     {
         Gate::authorize('view-checklists');
         abort_unless(\App\Reports\WhatsAppRecap::enabled() && self::canCloseWhatsapp($request->user()), 404);
-        $data = $request->validate(['label' => ['required', 'in:'.implode(',', array_keys(\App\Models\WhatsAppReview::labels()))]]);
-        $system = \App\Models\WhatsAppReview::systemLabel($whatsappMessage);
+        $verdict = $request->validate(['verdict' => ['required', 'in:benar,bukan_tugas,salah_jenis']])['verdict'];
+        if ($verdict === 'bukan_tugas') {
+            $this->dismissWhatsapp($request->user(), $whatsappMessage);
+
+            return back()->with('status', __('Ditandai bukan tugas.'));
+        }
         \App\Models\WhatsAppReview::updateOrCreate(['whatsapp_message_id' => $whatsappMessage->id], [
-            'system_label' => $system, 'correct_label' => $data['label'], 'is_correct' => $system === $data['label'], 'reviewed_by' => $request->user()->id,
+            'system_label' => \App\Models\WhatsAppReview::systemLabel($whatsappMessage), 'correct_label' => $verdict,
+            'is_correct' => $verdict === 'benar', 'reviewed_by' => $request->user()->id,
         ]);
 
         return back();
+    }
+
+    /**
+     * Salah tangkap (mis. kabar biasa yang menyebut kamar): baris resmi hasil salinan pesan dihapus (tercatat di Log aplikasi, foto ikut),
+     * pesan ditandai bukan tugas (tidak dibaca lagi saat tarikan ulang) dan dicatat sebagai bacaan salah.
+     */
+    private function dismissWhatsapp(\App\Models\User $user, \App\Models\WhatsAppMessage $message): void
+    {
+        $ref = sha1($message->group_id.'|'.$message->message_id);
+        $records = collect([RoomIssue::firstWhere('source_ref', $ref)])->filter()->merge(\App\Models\GuestRequest::where('source_ref', 'like', $ref.'#%')->get());
+        abort_unless($records->every(fn ($r) => self::canCloseWhatsapp($user, $r->assigned_department_id)) && self::canCloseWhatsapp($user), 403);
+        $disk = \Illuminate\Support\Facades\Storage::disk(config('checklist.photos.disk'));
+        foreach ($records as $r) {
+            if ($r instanceof RoomIssue) {
+                foreach (\App\Models\RoomIssuePhoto::whereIn('room_issue_update_id', $r->updates()->pluck('id'))->pluck('path') as $path) {
+                    $disk->delete($path);
+                }
+            }
+            $r->delete();
+        }
+        if ($lost = \App\Models\LostItem::firstWhere('source_ref', $ref)) {
+            $lost->photo_path && $disk->delete($lost->photo_path);
+            $lost->delete();
+        }
+        \App\Models\WhatsAppReview::updateOrCreate(['whatsapp_message_id' => $message->id], ['system_label' => \App\Models\WhatsAppReview::systemLabel($message), 'correct_label' => 'bukan_tugas', 'is_correct' => false, 'reviewed_by' => $user->id]);
+        $message->forceFill(['dismissed_at' => now(), 'kind' => null, 'category' => 'dismissed', 'needs_review' => false])->save();
     }
 
     /** Foto dari grup WhatsApp, dilayani setelah pemeriksaan akses (berkas privat). */
@@ -407,17 +439,7 @@ class ReportController extends Controller
         $records = collect([RoomIssue::firstWhere('source_ref', $ref)])->filter()->merge(\App\Models\GuestRequest::where('source_ref', 'like', $ref.'#%')->get());
         abort_unless($records->every(fn ($r) => self::canCloseWhatsapp($request->user(), $r->assigned_department_id)) && self::canCloseWhatsapp($request->user()), 403);
         if ($data['status'] === 'bukan_tugas') {
-            // Salah tangkap (mis. kabar biasa yang menyebut kamar): baris resmi dihapus (tercatat di Log aplikasi) dan pesan tidak dibaca lagi.
-            foreach ($records as $r) {
-                if ($r instanceof RoomIssue) {
-                    foreach (\App\Models\RoomIssuePhoto::whereIn('room_issue_update_id', $r->updates()->pluck('id'))->pluck('path') as $path) {
-                        \Illuminate\Support\Facades\Storage::disk(config('checklist.photos.disk'))->delete($path);
-                    }
-                }
-                $r->delete();
-            }
-            \App\Models\WhatsAppReview::updateOrCreate(['whatsapp_message_id' => $whatsappMessage->id], ['system_label' => \App\Models\WhatsAppReview::systemLabel($whatsappMessage), 'correct_label' => 'chat', 'is_correct' => false, 'reviewed_by' => $request->user()->id]);
-            $whatsappMessage->forceFill(['dismissed_at' => now(), 'kind' => null, 'category' => 'dismissed', 'needs_review' => false])->save();
+            $this->dismissWhatsapp($request->user(), $whatsappMessage);
 
             return back()->with('status', __('Ditandai bukan tugas.'));
         }
