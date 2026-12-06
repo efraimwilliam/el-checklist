@@ -171,6 +171,11 @@
                     <p class="mt-2 text-sm text-slate-500">{{ $task->done_at ? __('Penyelesaian ditulis tanpa Reply (dicocokkan dari nomor kamar).') : __('Belum ada balasan (Reply) pada pesan ini.') }}</p>
                 @endforelse
 
+                @if ($task->room)
+                    <h3 class="mt-5 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{{ __('Percakapan di grup tentang kamar :room', ['room' => $task->room]) }}</h3>
+                    <div class="mt-2" data-wa-context="{{ route('laporan.whatsapp.context', $task->id) }}"><p class="text-sm text-slate-400">{{ __('Memuat…') }}</p></div>
+                @endif
+
                 <h3 class="mt-5 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{{ __('Tercatat di sistem') }}</h3>
                 @if ($issue)
                     <p class="mt-2 text-sm text-slate-700">{{ __('Kendala') }} #{{ $issue->id }} · {{ \App\Models\RoomIssue::statusLabels()[$issue->status] ?? $issue->status }} @include('partials.completion-chip', ['record' => $issue])
@@ -256,6 +261,10 @@
                     body.replaceChildren(tpl.content.cloneNode(true));
                     panel.hidden = back.hidden = false;
                     panel.scrollTop = 0;
+                    body.querySelectorAll('[data-wa-context]').forEach((el) => fetch(el.dataset.waContext, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
+                        .then((r) => (r.ok ? r.text() : Promise.reject()))
+                        .then((html) => { el.innerHTML = html; })
+                        .catch(() => { el.innerHTML = '<p class="text-sm text-slate-500">{{ __('Percakapan tidak bisa dimuat.') }}</p>'; }));
                 };
                 document.querySelectorAll('[data-wa-row]').forEach((row) => {
                     row.addEventListener('click', () => open(row.dataset.waRow));

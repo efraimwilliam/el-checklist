@@ -273,7 +273,13 @@ class RoomIssueController extends Controller
 
         $related = RoomIssue::whereIn('id', $issue->updates->pluck('related_issue_id')->filter())->get()->keyBy('id');
 
+        // Kendala dari grup WhatsApp: percakapan di grup tentang kamar itu (hanya untuk yang boleh melihat laporan Grup WhatsApp, bukan Staff).
+        $waContext = $issue->source === 'whatsapp' && $issue->room && Gate::allows('view-checklists') && \App\Reports\WhatsAppRecap::enabled()
+            ? \App\Reports\WhatsAppContext::forRoom($issue->room->number, $issue->created_at->copy()->subHours(3), ($issue->completed_at ?? now())->copy()->addHours(3))
+            : null;
+
         return view('rooms.issues.show', [
+            'waContext' => $waContext,
             'issue' => $issue,
             'record' => $this->trackRecord($issue, request()->user()),
             'related' => $related,

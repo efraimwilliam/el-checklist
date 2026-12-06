@@ -475,3 +475,40 @@ it('records every room report from the group: dictionary words for walls / loose
     $recap->process('2026-11-29'); // tarikan ulang tidak menghidupkannya lagi
     expect(RoomIssue::count())->toBe(3)->and($rows['W4']->fresh()->category)->toBe('dismissed');
 });
+
+it('shows the group conversation around a room in the side panel and on the issue page, only to supervisors', function () {
+    Room::create(['number' => '1208', 'sort' => 9]);
+    Room::create(['number' => '1209', 'sort' => 9]);
+    $at = fn (string $time) => Carbon::parse("2026-11-29 $time", 'Asia/Makassar')->timestamp;
+    $recap = app(\App\Reports\WhatsAppRecap::class);
+    $recap->store('2026-11-29', [['id' => 'g@g.us', 'label' => 'RD', 'messages' => [
+        ['t' => $at('09:30:00'), 'n' => 'FO', 'i' => 'C1', 'm' => '1208 co *skma cek 1 kunci dkmr'],
+        ['t' => $at('10:00:00'), 'n' => 'FO', 'i' => 'C2', 'm' => '1208 AC tidak dingin'],
+        ['t' => $at('10:05:00'), 'n' => 'Aji', 'i' => 'C3', 'q' => 'C2', 'm' => 'Copy'],
+        ['t' => $at('10:30:00'), 'n' => 'HK', 'i' => 'C4', 'm' => 'Tertinggal 1208 dompet hitam'],
+        ['t' => $at('10:40:00'), 'n' => 'FO', 'i' => 'C5', 'm' => '1209 co'],
+        ['t' => $at('10:45:00'), 'n' => 'Aji', 'i' => 'C6', 'm' => '[Reaction: 👍 to C2]'],
+    ]]]);
+    $recap->process('2026-11-29');
+    $task = WhatsAppMessage::where('message_id', 'C2')->first();
+    $issue = RoomIssue::first();
+
+    loggedIn(userWithRole(Role::Hr));
+    $this->get(route('laporan.whatsapp.context', $task))->assertOk()
+        ->assertSeeInOrder(['1208 co', '1208 AC tidak dingin', 'Copy', 'Tertinggal 1208 dompet hitam'])->assertDontSee('1209 co')->assertDontSee('Reaction');
+    $this->get(route('laporan.whatsapp', ['tanggal' => '2026-11-29']))->assertOk()->assertSee('data-wa-context', false);
+    $this->get(route('kamar.issues.show', $issue))->assertOk()->assertSee('Percakapan di grup WhatsApp')->assertSee('1208 co');
+});
+
+it('hides the WhatsApp conversation from staff', function () {
+    Room::create(['number' => '1208', 'sort' => 9]);
+    $recap = app(\App\Reports\WhatsAppRecap::class);
+    $recap->store('2026-11-29', [['id' => 'g@g.us', 'label' => 'RD', 'messages' => [['t' => Carbon::parse('2026-11-29 10:00', 'Asia/Makassar')->timestamp, 'n' => 'FO', 'i' => 'D1', 'm' => '1208 AC tidak dingin']]]]);
+    $recap->process('2026-11-29');
+    $task = WhatsAppMessage::first();
+    $issue = RoomIssue::first();
+
+    loggedIn(userWithRole(Role::Staff));
+    $this->get(route('laporan.whatsapp.context', $task))->assertForbidden();
+    $this->get(route('kamar.issues.show', $issue))->assertDontSee('Percakapan di grup WhatsApp');
+});

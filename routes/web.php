@@ -145,6 +145,7 @@ Route::middleware(['auth', EnsureActiveSession::class, VerifySsoSession::class])
     Route::get('/checklist', [FillController::class, 'today'])->name('checklists.today');
     Route::get('/isi', [FillController::class, 'create'])->name('fill.create');
     Route::get('/laporan/insight', [ReportController::class, 'insight'])->name('laporan.insight');
+    Route::get('/laporan/whatsapp/{whatsappMessage}/konteks', \App\Http\Controllers\WhatsAppContextController::class)->whereNumber('whatsappMessage')->name('laporan.whatsapp.context');
     Route::get('/checklist/atur', [FillController::class, 'assign'])->name('fill.assign');
     Route::post('/laporan/whatsapp/sinkron', [ReportController::class, 'syncWhatsapp'])->name('laporan.whatsapp.sync');
     Route::get('/laporan/whatsapp/akurasi', [ReportController::class, 'whatsappAccuracy'])->name('laporan.whatsapp.accuracy');

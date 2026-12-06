@@ -320,6 +320,14 @@
         @endif
     </section>
 
+    @if ($waContext)
+        <details class="card mb-6 p-5" open>
+            <summary class="cursor-pointer list-none"><h2 class="text-section">{{ __('Percakapan di grup WhatsApp') }} <span class="text-sm font-normal text-slate-500">· {{ __('kamar :room', ['room' => $issue->room->number]) }}</span></h2>
+                <p class="mt-1 text-xs text-slate-500">{{ __('Semua pesan yang menyebut kamar ini sekitar kendala (3 jam sebelum sampai 3 jam sesudah selesai), termasuk balasan dan foto.') }}</p></summary>
+            <div class="mt-4">@include('laporan.partials.whatsapp-context', ['context' => $waContext, 'room' => $issue->room->number, 'focus' => null])</div>
+        </details>
+    @endif
+
     {{-- Track record kamar, dipisah supaya tidak tercampur. Dilihat sebelum mengambil kendala; setelah diambil, pengambil fokus ke pekerjaannya. --}}
     @if ($issue->claimed_by !== auth()->id())
         <details class="card group mb-6 overflow-hidden" @if (! $issue->claimed_by && ! $doneStatus) open @endif>
