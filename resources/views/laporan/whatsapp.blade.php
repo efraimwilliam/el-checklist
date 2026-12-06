@@ -92,7 +92,7 @@
                                 <td data-v="{{ \Illuminate\Support\Str::lower($task->kind.' '.$task->summary) }}" class="{{ $th }} min-w-64">
                                     <p class="font-medium text-slate-900">{{ $task->kind === 'issue' ? __('Kendala') : __('Permintaan') }}: {{ $task->summary }}@if ($task->needs_review) <span class="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900" title="{{ __('Tidak terbaca kamus, dicatat karena menyebut nomor kamar. Periksa kategorinya, atau tandai Bukan tugas.') }}">{{ __('perlu dicek') }}</span>@endif</p>
                                     <p class="mt-0.5 whitespace-pre-line text-xs text-slate-500">{{ \Illuminate\Support\Str::limit($task->body, 240) }}</p>
-                                    @if ($photos->get($task->id))<p class="mt-1 inline-flex items-center gap-1 rounded-full bg-gold-50 px-2 py-0.5 text-xs font-medium text-slate-700"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-2h6l2 2h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>{{ $photos->get($task->id)->count() }} {{ __('foto') }}</p>@endif
+                                    @if ($photos->get($task->id))<p class="mt-1 inline-flex items-center gap-1 rounded-full bg-gold-50 px-2 py-0.5 text-xs font-medium text-slate-700"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-2h6l2 2h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>{{ $photos->get($task->id)->count() }} {{ __('foto / video') }}</p>@endif
                                     @if ($task->group_label)<p class="mt-0.5 text-xs text-slate-400">{{ $task->group_label }}</p>@endif
                                 </td>
                                 <td data-v="{{ \Illuminate\Support\Str::lower((string) $who($task)) }}" class="{{ $th }}">{{ $who($task) }}</td>
@@ -148,7 +148,11 @@
                     <h3 class="mt-5 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{{ __('Foto dari grup') }}</h3>
                     <div class="mt-2 flex flex-wrap gap-2">
                         @foreach ($photos->get($task->id) as $photo)
-                            <a href="{{ route('laporan.whatsapp.photo', $photo) }}" data-photo-open data-alt="{{ __('Foto dari grup WhatsApp') }}"><img src="{{ route('laporan.whatsapp.photo', $photo) }}" alt="" loading="lazy" class="h-20 w-20 rounded-lg object-cover"></a>
+                            @if ($photo->kind === 'video')
+                                <video src="{{ route('laporan.whatsapp.photo', $photo) }}" controls preload="metadata" playsinline class="h-28 max-w-full rounded-lg bg-black"></video>
+                            @else
+                                <a href="{{ route('laporan.whatsapp.photo', $photo) }}" data-photo-open data-alt="{{ __('Foto dari grup WhatsApp') }}"><img src="{{ route('laporan.whatsapp.photo', $photo) }}" alt="" loading="lazy" class="h-20 w-20 rounded-lg object-cover"></a>
+                            @endif
                         @endforeach
                     </div>
                 @endif

@@ -425,14 +425,19 @@ class ReportController extends Controller
     }
 
     /** Foto dari grup WhatsApp, dilayani setelah pemeriksaan akses (berkas privat). */
-    public function whatsappPhoto(\App\Models\WhatsAppPhoto $whatsappPhoto): \Illuminate\Http\Response
+    public function whatsappPhoto(\App\Models\WhatsAppPhoto $whatsappPhoto): \Symfony\Component\HttpFoundation\Response
     {
         Gate::authorize('view-checklists');
-        abort_unless(\App\Reports\WhatsAppRecap::enabled() && $whatsappPhoto->status === 'ok', 404);
-        $bytes = app(\App\Reports\WhatsAppPhotos::class)->contents($whatsappPhoto);
-        abort_if($bytes === null, 404);
+        abort_unless(\App\Reports\WhatsAppRecap::enabled() && $whatsappPhoto->status === 'ok' && $whatsappPhoto->path, 404);
+        $disk = \Illuminate\Support\Facades\Storage::disk(config('checklist.photos.disk'));
+        abort_unless($disk->exists($whatsappPhoto->path), 404);
+        $headers = ['Cache-Control' => 'private, max-age=3600', 'X-Content-Type-Options' => 'nosniff'];
+        if ($whatsappPhoto->kind === 'video') {
+            // Berkas, bukan isi di memori: mendukung permintaan Range (Safari / iPhone menolak memutar video tanpa itu).
+            return response()->file($disk->path($whatsappPhoto->path), $headers + ['Content-Type' => 'video/mp4']);
+        }
 
-        return response($bytes, 200, ['Content-Type' => 'image/jpeg', 'Cache-Control' => 'private, max-age=3600', 'X-Content-Type-Options' => 'nosniff']);
+        return response($disk->get($whatsappPhoto->path), 200, $headers + ['Content-Type' => 'image/jpeg']);
     }
 
     /** Tarik log hari ini dari Aizen sekarang juga (tanpa menunggu tarikan terjadwal 00.30). Dibatasi satu kali per 20 detik untuk semua pengguna. */

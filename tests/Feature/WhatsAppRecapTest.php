@@ -514,3 +514,37 @@ it('hides the WhatsApp conversation from staff', function () {
     $this->get(route('laporan.whatsapp.context', $task))->assertForbidden();
     $this->get(route('kamar.issues.show', $issue))->assertDontSee('Percakapan di grup WhatsApp');
 });
+
+it('downloads short task-related WhatsApp videos only, validates them as MP4 and serves them with Range support', function () {
+    $at = fn (string $time) => Carbon::parse("2026-11-29 $time", 'Asia/Makassar')->timestamp;
+    $mp4 = "\0\0\0\x18ftypmp42".str_repeat('x', 200);
+    $day = ['tanggal' => '2026-11-29', 'zona' => 'Asia/Makassar', 'fitur' => ['foto'], 'grup' => [['id' => 'g@g.us', 'label' => 'RD', 'messages' => [
+        ['t' => $at('10:00:00'), 'n' => 'FO', 'i' => 'V1', 'm' => '2217 AC nya tidak dingin', 'u' => 'video', 'f' => [['id' => 'aaaaaaaaaaaaaaa1', 'k' => 'video', 'b' => 900000, 'd' => 12]]],
+        ['t' => $at('10:10:00'), 'n' => 'Aji', 'i' => 'V2', 'q' => 'V1', 'm' => '[media]', 'u' => 'video', 'f' => [['id' => 'aaaaaaaaaaaaaaa2', 'k' => 'video', 'b' => 900000, 'd' => 16]]], // terlalu panjang
+        ['t' => $at('10:20:00'), 'n' => 'Aji', 'i' => 'V3', 'q' => 'V1', 'm' => '[media]', 'u' => 'video', 'f' => [['id' => 'aaaaaaaaaaaaaaa3', 'k' => 'video', 'b' => 7000000, 'd' => 10]]], // terlalu besar
+        ['t' => $at('10:30:00'), 'n' => 'Aji', 'i' => 'V4', 'm' => '[media]', 'u' => 'video', 'f' => [['id' => 'aaaaaaaaaaaaaaa4', 'k' => 'video', 'b' => 900000, 'd' => 9]]], // lepas, tanpa Reply
+        ['t' => $at('10:40:00'), 'n' => 'Aji', 'i' => 'V5', 'q' => 'V1', 'm' => '[media]', 'u' => 'video', 'f' => [['id' => 'aaaaaaaaaaaaaaa5', 'k' => 'video', 'b' => 900000, 'd' => 9]]], // bukan MP4
+    ]]]];
+    $served = [];
+    Http::fake(function ($request) use ($day, $mp4, &$served) {
+        if (str_contains($request->url(), '/video/')) {
+            $served[] = basename($request->url());
+
+            return Http::response(str_ends_with($request->url(), '5') ? 'bukan video' : $mp4);
+        }
+
+        return Http::response($day);
+    });
+
+    $this->artisan('whatsapp:tarik', ['tanggal' => '2026-11-29'])->assertSuccessful();
+    $this->artisan('whatsapp:tarik', ['tanggal' => '2026-11-29'])->assertSuccessful(); // ulang
+
+    expect(\App\Models\WhatsAppPhoto::pluck('status', 'remote_id')->all())->toBe(['aaaaaaaaaaaaaaa1' => 'ok', 'aaaaaaaaaaaaaaa4' => 'ignored', 'aaaaaaaaaaaaaaa5' => 'failed']);
+    expect($served)->toBe(['aaaaaaaaaaaaaaa1', 'aaaaaaaaaaaaaaa5']); // hanya yang sah, sekali
+
+    loggedIn(userWithRole(Role::Admin));
+    $video = \App\Models\WhatsAppPhoto::where('remote_id', 'aaaaaaaaaaaaaaa1')->first();
+    $this->get(route('laporan.whatsapp.photo', $video))->assertOk()->assertHeader('Content-Type', 'video/mp4');
+    $this->get(route('laporan.whatsapp.photo', $video), ['Range' => 'bytes=0-9'])->assertStatus(206);
+    $this->get(route('laporan.whatsapp', ['tanggal' => '2026-11-29']))->assertOk()->assertSee('<video', false)->assertSee('1 foto / video');
+});

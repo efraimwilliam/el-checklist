@@ -28,6 +28,11 @@ class WhatsAppPhotos
 
     public const MAX_ATTEMPTS = 3;
 
+    /** Video grup: hanya yang pendek dan kecil; tidak diolah ulang (tanpa ffmpeg), jadi dicek ukuran dan tanda berkas MP4. */
+    public const VIDEO_MAX_SECONDS = 15;
+
+    public const VIDEO_MAX_BYTES = 6_291_456;
+
     private function disk()
     {
         return Storage::disk(config('checklist.photos.disk'));
@@ -53,7 +58,7 @@ class WhatsAppPhotos
     private function fetch(WhatsAppPhoto $photo, string $url): bool
     {
         try {
-            $response = Http::withToken((string) config('services.aizen.token'))->connectTimeout(10)->timeout(30)->get($url.'/api/ekspor/grup/foto/'.$photo->remote_id);
+            $response = Http::withToken((string) config('services.aizen.token'))->connectTimeout(10)->timeout($photo->kind === 'video' ? 60 : 30)->get($url.'/api/ekspor/grup/'.($photo->kind === 'video' ? 'video' : 'foto').'/'.$photo->remote_id);
         } catch (ConnectionException) {
             return $this->fail($photo, 'koneksi gagal');
         }
@@ -66,6 +71,9 @@ class WhatsAppPhotos
             return $this->fail($photo, 'HTTP '.$response->status());
         }
         $body = $response->body();
+        if ($photo->kind === 'video') {
+            return $this->storeVideo($photo, $body);
+        }
         if (strlen($body) > self::MAX_BYTES) {
             $photo->update(['status' => 'failed', 'error' => 'terlalu besar', 'attempts' => self::MAX_ATTEMPTS]);
 
@@ -85,6 +93,21 @@ class WhatsAppPhotos
         return true;
     }
 
+    private function storeVideo(WhatsAppPhoto $photo, string $body): bool
+    {
+        // MP4 / MOV sah: kotak "ftyp" ada di byte 4-8. Jenis dari isi, bukan dari header Content-Type.
+        if (strlen($body) > self::VIDEO_MAX_BYTES || substr($body, 4, 4) !== 'ftyp') {
+            $photo->update(['status' => 'failed', 'error' => strlen($body) > self::VIDEO_MAX_BYTES ? 'terlalu besar' : 'bukan video', 'attempts' => self::MAX_ATTEMPTS]);
+
+            return false;
+        }
+        $path = 'whatsapp-photos/'.$photo->date->format('Y-m-d').'/'.Str::uuid().'.mp4';
+        $this->disk()->put($path, $body);
+        $photo->update(['status' => 'ok', 'path' => $path, 'sha256' => hash('sha256', $body), 'error' => null]);
+
+        return true;
+    }
+
     private function fail(WhatsAppPhoto $photo, string $reason): bool
     {
         $photo->update(['attempts' => $photo->attempts + 1, 'error' => $reason, 'status' => $photo->attempts + 1 >= self::MAX_ATTEMPTS ? 'failed' : 'pending']);
@@ -96,6 +119,11 @@ class WhatsAppPhotos
     /** Pasang foto yang sudah terunduh ke tugasnya (bila baris resminya sudah ada; kalau belum, dicoba lagi jalan berikutnya). */
     private function attach(WhatsAppPhoto $photo): void
     {
+        if ($photo->kind === 'video') {
+            $photo->update(['attached_at' => now()]); // video tampil di panel dan linimasa percakapan, tidak dipasang ke riwayat kendala
+
+            return;
+        }
         $target = $photo->target_message_id ? WhatsAppMessage::find($photo->target_message_id) : null;
         if (! $target) {
             return;

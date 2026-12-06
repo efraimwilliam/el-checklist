@@ -52,7 +52,11 @@
                     @if ($context['photos']->get($m->group_id.'|'.$m->message_id))
                         <div class="mt-2 flex flex-wrap gap-2">
                             @foreach ($context['photos']->get($m->group_id.'|'.$m->message_id) as $photo)
-                                <a href="{{ route('laporan.whatsapp.photo', $photo) }}" data-photo-open data-alt="{{ __('Foto dari grup WhatsApp') }}"><img src="{{ route('laporan.whatsapp.photo', $photo) }}" alt="" loading="lazy" class="h-16 w-16 rounded-lg object-cover"></a>
+                                @if ($photo->kind === 'video')
+                                    <video src="{{ route('laporan.whatsapp.photo', $photo) }}" controls preload="metadata" playsinline class="h-32 max-w-full rounded-lg bg-black"></video>
+                                @else
+                                    <a href="{{ route('laporan.whatsapp.photo', $photo) }}" data-photo-open data-alt="{{ __('Foto dari grup WhatsApp') }}"><img src="{{ route('laporan.whatsapp.photo', $photo) }}" alt="" loading="lazy" class="h-16 w-16 rounded-lg object-cover"></a>
+                                @endif
                             @endforeach
                         </div>
                     @endif

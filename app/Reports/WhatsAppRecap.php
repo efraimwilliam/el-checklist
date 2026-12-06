@@ -100,7 +100,11 @@ class WhatsAppRecap
                 // Foto (kontrak foto): hanya bila Aizen menyatakan fitur foto aktif; id wajib 16 heksa.
                 foreach ($withPhotos && is_array($message['f'] ?? null) ? $message['f'] : [] as $photo) {
                     if (is_array($photo) && is_string($photo['id'] ?? null) && preg_match('/^[a-f0-9]{16}$/', $photo['id'])) {
-                        $photoRows[] = ['group_id' => $groupId, 'message_id' => mb_substr($id, 0, 100), 'remote_id' => $photo['id'], 'date' => $date, 'bytes' => (int) ($photo['b'] ?? 0),
+                        $video = ($photo['k'] ?? null) === 'video';
+                        if ($video && ((int) ($photo['d'] ?? 0) < 1 || (int) $photo['d'] > WhatsAppPhotos::VIDEO_MAX_SECONDS || (int) ($photo['b'] ?? 0) > WhatsAppPhotos::VIDEO_MAX_BYTES)) {
+                            continue; // video terlalu panjang / besar: tidak pernah diunduh
+                        }
+                        $photoRows[] = ['group_id' => $groupId, 'message_id' => mb_substr($id, 0, 100), 'remote_id' => $photo['id'], 'kind' => $video ? 'video' : 'photo', 'seconds' => $video ? (int) $photo['d'] : null, 'date' => $date, 'bytes' => (int) ($photo['b'] ?? 0),
                             'sent_at' => Carbon::createFromTimestamp((int) $message['t'], config('app.timezone')), 'status' => 'new', 'created_at' => $now, 'updated_at' => $now];
                     }
                 }
