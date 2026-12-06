@@ -276,11 +276,11 @@ class ReportController extends Controller
     {
         Gate::authorize('view-checklists');
         abort_unless(\App\Reports\WhatsAppRecap::enabled(), 404);
-        // ?tanggal= (tautan lama) = satu hari; selain itu rentang from / to lewat kalender emas, bawaan 7 hari terakhir.
+        // ?tanggal= (tautan lama) = satu hari; selain itu rentang from / to lewat kalender emas, bawaan hari ini.
         if ($request->filled('tanggal')) {
             $request->query->add(['from' => $request->query('tanggal'), 'to' => $request->query('tanggal')]);
         }
-        [$from, $to] = DateRange::fromRequest($request, 7, 92);
+        [$from, $to] = DateRange::fromRequest($request, 1, 92);
         $range = [$from->toDateString(), $to->toDateString()];
         $tasks = \App\Models\WhatsAppMessage::whereBetween('date', $range)->whereNotNull('kind')->orderBy('sent_at')->get();
 

@@ -72,23 +72,30 @@
                 <table class="min-w-full text-sm">
                     <thead class="bg-gold-50 text-left text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">
                         <tr>
-                            <th class="{{ $th }}">{{ $multiDay ? __('Waktu') : __('Jam') }}</th><th class="{{ $th }}">{{ __('Kamar') }}</th><th class="{{ $th }}">{{ __('Isi') }}</th>
-                            <th class="{{ $th }}">{{ __('Pelapor') }}</th><th class="{{ $th }}">{{ __('Penanganan') }}</th>
-                            <th class="{{ $th }} text-right">{{ __('Durasi') }}</th><th class="{{ $th }}">{{ __('Status') }}</th>
+                            @foreach ([[$multiDay ? __('Waktu') : __('Jam'), ''], [__('Kamar'), ''], [__('Isi'), ''], [__('Pelapor'), ''], [__('Penanganan'), ''], [__('Durasi'), 'text-right'], [__('Status'), '']] as $i => [$label, $align])
+                                <th class="{{ $th }} {{ $align }}" aria-sort="none"><button type="button" data-wa-sort="{{ $i }}" class="inline-flex items-center gap-1 font-semibold uppercase tracking-[0.08em] hover:text-slate-900" title="{{ __('Urutkan') }}">{{ $label }}<span data-sort-mark class="text-[10px] opacity-70" aria-hidden="true">↕</span></button></th>
+                            @endforeach
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
                         @foreach ($tasks as $task)
+                            <?php
+                                $record = $issues->get($refs[$task->id]) ?? $requests->get($refs[$task->id])?->first();
+                                $isDone = $task->done_at || $record?->isDone();
+                                $rank = $isDone ? 2 : ($task->claimed_at ? 1 : 0);
+                                $seconds = $task->done_at ? max(0, $task->done_at->timestamp - $task->sent_at->timestamp) : '';
+                            ?>
                             <tr class="cursor-pointer align-top hover:bg-gold-50" data-wa-row="{{ $task->id }}" tabindex="0" role="button" aria-label="{{ __('Lihat detail') }}">
-                                <td class="{{ $th }} whitespace-nowrap tabular-nums">@if ($multiDay)<span class="block text-xs text-slate-500">{{ $task->sent_at->translatedFormat('D, d M') }}</span>@endif{{ $task->sent_at->format('H:i') }}</td>
-                                <td class="{{ $th }} font-semibold tabular-nums">{{ $task->room }}</td>
-                                <td class="{{ $th }} min-w-64">
+                                <td data-v="{{ $task->sent_at->timestamp }}" class="{{ $th }} whitespace-nowrap tabular-nums">@if ($multiDay)<span class="block text-xs text-slate-500">{{ $task->sent_at->translatedFormat('D, d M') }}</span>@endif{{ $task->sent_at->format('H:i') }}</td>
+                                <td data-v="{{ $task->room }}" class="{{ $th }} font-semibold tabular-nums">{{ $task->room }}</td>
+                                <td data-v="{{ \Illuminate\Support\Str::lower($task->kind.' '.$task->summary) }}" class="{{ $th }} min-w-64">
                                     <p class="font-medium text-slate-900">{{ $task->kind === 'issue' ? __('Kendala') : __('Permintaan') }}: {{ $task->summary }}</p>
                                     <p class="mt-0.5 whitespace-pre-line text-xs text-slate-500">{{ \Illuminate\Support\Str::limit($task->body, 240) }}</p>
+                                    @if ($photos->get($task->id))<p class="mt-1 inline-flex items-center gap-1 rounded-full bg-gold-50 px-2 py-0.5 text-xs font-medium text-slate-700"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-2h6l2 2h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>{{ $photos->get($task->id)->count() }} {{ __('foto') }}</p>@endif
                                     @if ($task->group_label)<p class="mt-0.5 text-xs text-slate-400">{{ $task->group_label }}</p>@endif
                                 </td>
-                                <td class="{{ $th }}">{{ $who($task) }}</td>
-                                <td class="{{ $th }}">
+                                <td data-v="{{ \Illuminate\Support\Str::lower((string) $who($task)) }}" class="{{ $th }}">{{ $who($task) }}</td>
+                                <td data-v="{{ $task->claimed_at ? \Illuminate\Support\Str::lower((string) $task->claimed_by) : '' }}" class="{{ $th }}">
                                     {{-- Satu nama bila yang mengambil = yang menyelesaikan (umumnya); selain itu dua baris. --}}
                                     @if (! $task->claimed_at)—
                                     @elseif ($task->done_at && $task->done_by === $task->claimed_by)<span class="font-medium text-slate-900">{{ $task->done_by ?? '—' }}</span>
@@ -97,9 +104,8 @@
                                         @if ($task->done_at)<span class="block"><span class="font-medium text-slate-900">{{ $task->done_by ?? '—' }}</span> <span class="text-xs tabular-nums text-slate-500">{{ __('selesai') }} {{ $task->done_at->format('H:i') }}</span></span>@endif
                                     @endif
                                 </td>
-                                <td class="{{ $th }} whitespace-nowrap text-right tabular-nums">{{ $duration($task->sent_at, $task->done_at) }}</td>
-                                <td class="{{ $th }} whitespace-nowrap">
-                                    <?php $record = $issues->get($refs[$task->id]) ?? $requests->get($refs[$task->id])?->first(); ?>
+                                <td data-v="{{ $seconds }}" class="{{ $th }} whitespace-nowrap text-right tabular-nums">{{ $duration($task->sent_at, $task->done_at) }}</td>
+                                <td data-v="{{ $rank }}" class="{{ $th }} whitespace-nowrap">
                                     @if ($task->done_at || $record?->isDone())<x-ui.badge tone="done">{{ __('Selesai') }}</x-ui.badge>
                                     @elseif ($task->claimed_at)<x-ui.badge tone="ongoing">{{ __('Diambil') }}</x-ui.badge>
                                     @else<x-ui.badge tone="pending">{{ __('Terbuka') }}</x-ui.badge>@endif
@@ -208,6 +214,36 @@
             <button type="button" data-wa-close class="btn-ghost btn-sm" style="float:right" aria-label="{{ __('Tutup') }}" title="{{ __('Tutup') }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
             <div data-wa-body style="clear:both;padding-top:.5rem"></div>
         </aside>
+        <script>
+            // Urutkan tabel per kolom (di browser): klik judul = naik, klik lagi = turun. Sel kosong selalu di bawah.
+            (() => {
+                const body = document.querySelector('[data-wa-row]')?.parentElement;
+                if (!body) return;
+                const rows = [...body.children];
+                const initial = rows.map((row, i) => [row, i]);
+                document.querySelectorAll('[data-wa-sort]').forEach((button) => button.addEventListener('click', () => {
+                    const col = Number(button.dataset.waSort);
+                    const dir = button.dataset.dir === 'asc' ? 'desc' : 'asc';
+                    document.querySelectorAll('[data-wa-sort]').forEach((b) => {
+                        delete b.dataset.dir;
+                        b.querySelector('[data-sort-mark]').textContent = '↕';
+                        b.closest('th').setAttribute('aria-sort', 'none');
+                    });
+                    button.dataset.dir = dir;
+                    button.querySelector('[data-sort-mark]').textContent = dir === 'asc' ? '▲' : '▼';
+                    button.closest('th').setAttribute('aria-sort', dir === 'asc' ? 'ascending' : 'descending');
+                    const value = (row) => row.children[col].dataset.v ?? '';
+                    const compare = (a, b) => {
+                        const [x, y] = [value(a[0]), value(b[0])];
+                        if (x === '' || y === '') return x === y ? a[1] - b[1] : (x === '' ? 1 : -1);
+                        const numeric = x !== '' && y !== '' && !isNaN(x) && !isNaN(y);
+                        const result = numeric ? Number(x) - Number(y) : x.localeCompare(y, 'id');
+                        return (dir === 'asc' ? result : -result) || a[1] - b[1];
+                    };
+                    [...initial].sort(compare).forEach(([row]) => body.appendChild(row));
+                }));
+            })();
+        </script>
         <script>
             (() => {
                 const panel = document.querySelector('[data-wa-panel]'), back = document.querySelector('[data-wa-backdrop]'), body = panel.querySelector('[data-wa-body]');
