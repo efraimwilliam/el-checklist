@@ -400,6 +400,13 @@ it('downloads only task-related WhatsApp photos, attaches them to the issue and 
     expect($sets['before'])->toHaveCount(1)->and($sets['after'])->toHaveCount(1);
     $this->get(route('kamar.issues.show', $issue))->assertSee('Sebelum · 1')->assertSee('Sesudah · 1');
 
+    // Hapus semua + tarik ulang: kendala, barang tertinggal, dan foto dipasang lagi (foto diunduh ulang dari Aizen).
+    $this->artisan('whatsapp:hapus', ['--ya' => true, '--semua' => true, '--resmi' => true])->assertSuccessful();
+    expect(WhatsAppMessage::count() + RoomIssue::count() + \App\Models\LostItem::count() + \App\Models\WhatsAppPhoto::count() + \App\Models\RoomIssuePhoto::count())->toBe(0);
+    Http::fake(['aizen.test/api/ekspor/grup/foto/*' => Http::response(waJpeg()), 'aizen.test/*' => Http::response($day)]); // loggedIn() memalsukan Http sendiri
+    $this->artisan('whatsapp:tarik', ['tanggal' => '2026-11-29'])->assertSuccessful();
+    expect(RoomIssue::first()->updates()->where('kind', 'foto_wa')->count())->toBe(2)->and(\App\Models\LostItem::first()->photo_path)->not->toBeNull();
+
     // Masa simpan: berkas dihapus.
     expect(app(\App\Reports\WhatsAppPhotos::class)->prune(0))->toBe(3);
 });
