@@ -431,7 +431,7 @@ it('does nothing about photos when Aizen does not announce the photo feature or 
 });
 
 it('records every room report from the group: dictionary words for walls / loose parts, the rest as an issue that needs review', function () {
-    foreach (['1208', '1110', '1213'] as $number) {
+    foreach (['1208', '1110', '1213', '1209', '3166'] as $number) {
         Room::create(['number' => $number, 'sort' => 9]);
     }
     $at = fn (string $time) => Carbon::parse("2026-11-29 $time", 'Asia/Makassar')->timestamp;
@@ -444,6 +444,8 @@ it('records every room report from the group: dictionary words for walls / loose
         $m('11:40:00', 'W4', '1206 sudah dicek bareng tamu ya'),
         $m('11:45:00', 'W5', 'Arrival 1206 VIP jam 2'),
         $m('11:50:00', 'W6', '1208 done'),
+        $m('11:55:00', 'W7', 'hk bsa dbntu 1208 1209 updte status kmr'),
+        $m('11:56:00', 'W8', "3166 co *skma\ncek 1 kunci dkmr"),
     ]]]);
     $recap->process('2026-11-29');
     $rows = WhatsAppMessage::get()->keyBy('message_id');
@@ -453,7 +455,9 @@ it('records every room report from the group: dictionary words for walls / loose
         ->and($rows['W3'])->summary->toBe('Perabot')
         ->and($rows['W4'])->kind->toBe('issue')->summary->toBe('Lainnya')->needs_review->toBeTrue()
         ->and($rows['W5'])->kind->toBeNull()->category->toBe('info')
-        ->and($rows['W6'])->kind->toBeNull()->category->toBe('reply');
+        ->and($rows['W6'])->kind->toBeNull()->category->toBe('reply')
+        ->and($rows['W7'])->kind->toBeNull()->category->toBe('info')->needs_review->toBeFalse()
+        ->and($rows['W8'])->kind->toBeNull()->category->toBe('checkout');
     expect(RoomIssue::count())->toBe(4);
 
     loggedIn(userWithRole(Role::Hr));
