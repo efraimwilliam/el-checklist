@@ -448,7 +448,8 @@ it('records every room report from the group: dictionary words for walls / loose
         $m('10:59:00', 'W1', 'Silend moldy 1213 vc ea'),
         $m('11:22:00', 'W2', 'Repaint wall moldy 1208'),
         $m('11:36:00', 'W3', 'Engg 1110 lepas'),
-        $m('11:40:00', 'W4', '1206 sudah dicek bareng tamu ya'),
+        $m('11:40:00', 'W4', '1206 tamu komplain kurang nyaman'),
+        $m('11:42:00', 'W4b', '1206 sudah dicek bareng tamu ya'),
         $m('11:45:00', 'W5', 'Arrival 1206 VIP jam 2'),
         $m('11:50:00', 'W6', '1208 done'),
         $m('11:55:00', 'W7', 'hk bsa dbntu 1208 1209 updte status kmr'),
@@ -461,6 +462,7 @@ it('records every room report from the group: dictionary words for walls / loose
         ->and($rows['W2'])->summary->toBe('Dinding & cat')
         ->and($rows['W3'])->summary->toBe('Perabot')
         ->and($rows['W4'])->kind->toBe('issue')->summary->toBe('Lainnya')->needs_review->toBeTrue()
+        ->and($rows['W4b'])->kind->toBeNull()->needs_review->toBeFalse()
         ->and($rows['W5'])->kind->toBeNull()->category->toBe('info')
         ->and($rows['W6'])->kind->toBeNull()->category->toBe('reply')
         ->and($rows['W7'])->kind->toBeNull()->category->toBe('info')->needs_review->toBeFalse()

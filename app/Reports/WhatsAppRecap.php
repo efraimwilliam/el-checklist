@@ -21,6 +21,9 @@ use RuntimeException;
  */
 class WhatsAppRecap
 {
+    /** Kata bernada masalah untuk laporan berkamar yang tidak terbaca kamus (shortcut: daftar kata, tambah bila ada laporan yang terlewat). */
+    private const PROBLEM = '~(?<![\p{L}])(rusak|mati|macet|bocor|bau|kotor|noda|jamur|moldy|retak|pecah|lepas|copot|patah|longgar|tidak|ga|gak|nggak|belum|kurang|habis|hilang|error|trouble|problem|issue|masalah|komplain|complain|keluhan|broken|leak\w*|damage\w*|dirty|stain\w*|stuck|missing|not|no|need\w*|perlu|butuh|tolong|mohon\s*bantu|clog\w*|mampet|seret|berisik|bising|panas|dingin|lembab|ngadat|konslet|korslet|putus|goyang|oleng|baret|sobek)(?![\p{L}])~iu';
+
     private const ROOM = '~(?:\b(?:kamar|kmr|room|rm)\s*)?(?<![\d/.:\-])#?(\d{3,4})(?![\d/.:\-])~iu';
 
     public function __construct(private QuickEntry $reader) {}
@@ -296,6 +299,10 @@ class WhatsAppRecap
     /** Pesan berkamar yang bukan balasan copy / done, bukan info / obrolan / barang tertinggal / chronology = laporan yang belum dikenal kamus. */
     private function unreadReport(string $body, array $read): bool
     {
+        // Tanpa kata bernada masalah, pesan berkamar hanya menyebut kamar (kabar, pertanyaan, koordinasi): bukan kendala.
+        if (! preg_match(self::PROBLEM, $body)) {
+            return false;
+        }
         if (str_starts_with($body, '[Reaction:') || WhatsAppClassifier::isPlaceholder($body) || $this->reader->replyAction(preg_replace(self::ROOM, ' ', $body))) {
             return false;
         }
