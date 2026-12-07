@@ -76,3 +76,22 @@ it('refuses the issue side panel to a user who cannot see the issue', function (
     loggedIn(userWithRole(Role::Staff));
     $this->get(route('kamar.issues.panel', $issue))->assertForbidden();
 });
+
+it('lets HR finish an unclaimed issue from the side panel and shows who finished it', function () {
+    seedContextDay();
+    $issue = RoomIssue::firstOrFail();
+    $issue->update(['claimed_by' => null, 'claimed_at' => null, 'status' => RoomIssue::STATUS_NEW, 'completed_at' => null, 'completed_by' => null, 'completer_name' => null]);
+
+    $hr = userWithRole(Role::Hr);
+    loggedIn($hr);
+    $this->get(route('kamar.issues.panel', $issue))->assertSee('Selesaikan');
+    $this->post(route('kamar.issues.finish', $issue), ['body' => 'Sudah dicek'])->assertRedirect();
+    expect($issue->fresh()->isDone())->toBeTrue()->and($issue->fresh()->completed_by)->toBe($hr->id);
+    $this->get(route('kamar.issues.panel', $issue))->assertSee('Diselesaikan oleh')->assertDontSee('Selesaikan</button>', false);
+});
+
+it('refuses finishing an issue from the side panel to Staff', function () {
+    seedContextDay();
+    loggedIn(userWithRole(Role::Staff));
+    $this->post(route('kamar.issues.finish', RoomIssue::firstOrFail()))->assertForbidden();
+});

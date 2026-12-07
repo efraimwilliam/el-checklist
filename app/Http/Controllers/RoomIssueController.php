@@ -296,7 +296,7 @@ class RoomIssueController extends Controller
     public function panel(RoomIssue $issue): View
     {
         Gate::authorize('view', $issue);
-        $issue->load(['room', 'category', 'department', 'claimer.employee', 'reporter.employee', 'updates.user.employee', 'updates.photos']);
+        $issue->load(['room', 'category', 'department', 'claimer.employee', 'completer.employee', 'reporter.employee', 'updates.user.employee', 'updates.photos']);
 
         return view('rooms.issues.panel', ['issue' => $issue, 'waContext' => $this->waContext($issue)]);
     }
@@ -351,6 +351,19 @@ class RoomIssueController extends Controller
         };
 
         return $this->api($request) ? response()->json(['message' => $message]) : redirect()->route('kamar.issues.show', $issue)->with('status', $message);
+    }
+
+    /** Tandai Done langsung (HR / Administrator / HOD tujuan), tanpa harus mengambil dulu; pelaku tercatat di riwayat dan `completed_by`. */
+    public function finish(Request $request, RoomIssue $issue): RedirectResponse
+    {
+        Gate::authorize('finish', $issue);
+        $body = trim((string) $request->validate(['body' => ['nullable', 'string', 'max:2000']])['body'] ?? '');
+        DB::transaction(function () use ($request, $issue, $body) {
+            $this->log($request, $issue, $body ?: __('Ditandai selesai oleh :name.', ['name' => $request->user()->name()]), 'selesai');
+            $issue->update(['status' => RoomIssue::STATUS_DONE, 'completed_at' => now(), 'completed_by' => $request->user()->id]);
+        });
+
+        return back()->with('status', __('Kendala ditandai Done.'));
     }
 
     /**

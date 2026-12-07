@@ -47,6 +47,12 @@ class RoomIssuePolicy
             || ($user->role === Role::Hod && $issue->isForUser($user));
     }
 
+    /** Selesaikan langsung (tanpa diambil dulu), mis. dari panel samping: HR, Administrator, HOD departemen tujuan. */
+    public function finish(User $user, RoomIssue $issue): bool
+    {
+        return ! $issue->isDone() && ($user->role->overridesReview() || ($user->role === Role::Hod && $issue->isForUser($user)));
+    }
+
     /** Mengambil kendala: boleh bila bisa mengerjakannya dan belum ada yang mengambil. */
     public function claim(User $user, RoomIssue $issue): bool
     {

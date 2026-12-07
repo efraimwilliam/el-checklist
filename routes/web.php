@@ -126,6 +126,7 @@ Route::middleware(['auth', EnsureActiveSession::class, VerifySsoSession::class])
     Route::delete('/kamar/kendala/{issue}', [RoomIssueController::class, 'destroy'])->whereNumber('issue')->name('kamar.issues.destroy');
     Route::get('/laporan', [ReportController::class, 'index'])->name('laporan.index');
     Route::get('/kamar/kendala/{issue}/panel', [RoomIssueController::class, 'panel'])->whereNumber('issue')->name('kamar.issues.panel');
+    Route::post('/kamar/kendala/{issue}/selesai', [RoomIssueController::class, 'finish'])->whereNumber('issue')->name('kamar.issues.finish');
     Route::get('/laporan/ekspor.xlsx', [ReportController::class, 'export'])->name('laporan.export');
     Route::get('/laporan/masalah', [ReportController::class, 'issues'])->name('laporan.issues');
     Route::get('/laporan/masalah/tugas', [ReportController::class, 'task'])->name('laporan.task');

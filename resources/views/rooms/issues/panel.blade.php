@@ -32,6 +32,17 @@
 
     <p style="margin:.9rem 0 0;font-size:15px;line-height:1.5;color:#0f172a;white-space:pre-line;overflow-wrap:anywhere">{{ $issue->description }}</p>
 
+    @if ($issue->isDone())
+        <p style="margin:.9rem 0 0;font-size:13px;color:#065f46">✓ {{ __('Diselesaikan oleh') }} <strong>{{ $issue->completer?->name() ?? $issue->completer_name ?? '—' }}</strong>@if ($issue->completed_at) · {{ $issue->completed_at->translatedFormat('d M H:i') }}@endif</p>
+    @endif
+    @can('finish', $issue)
+        <form method="POST" action="{{ route('kamar.issues.finish', $issue) }}" data-confirm="{{ __('Tandai kendala ini selesai (Done)? Nama Anda tercatat sebagai penyelesai.') }}" style="margin:.9rem 0 0;display:flex;gap:.5rem;align-items:center">
+            @csrf
+            <input type="text" name="body" maxlength="2000" placeholder="{{ __('Catatan (opsional)') }}" style="flex:1;min-width:0;border:1px solid #e2e8f0;border-radius:.6rem;padding:.45rem .7rem;font-size:13px">
+            <button class="btn-primary btn-sm">{{ __('Selesaikan') }}</button>
+        </form>
+    @endcan
+
     <ol style="list-style:none;margin:1rem 0 0;padding:0;display:grid;grid-template-columns:repeat(4,1fr);gap:.3rem">
         @foreach ($steps as [$label, $done, $at])
             <li style="min-width:0">
