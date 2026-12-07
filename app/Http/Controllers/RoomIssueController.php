@@ -34,6 +34,9 @@ class RoomIssueController extends Controller
 {
     private const PER_PAGE = 20;
 
+    /** Kolom daftar yang bisa diurutkan (?urut=&arah=). */
+    private const SORTS = ['lokasi', 'kategori', 'dicatat', 'diteruskan', 'status'];
+
     public function __construct(private RoomIssuePhotoService $photos) {}
 
     public function index(Request $request): View
@@ -46,6 +49,8 @@ class RoomIssueController extends Controller
         $departmentId = $request->filled('department_id') ? (int) $request->query('department_id') : null;
         $categoryId = $request->filled('category_id') ? (int) $request->query('category_id') : null;
         $search = trim((string) $request->query('q', '')) ?: null;
+        $sort = in_array($request->query('urut'), self::SORTS, true) ? (string) $request->query('urut') : null;
+        $dir = in_array($request->query('arah'), ['asc', 'desc'], true) ? (string) $request->query('arah') : ($sort === 'dicatat' ? 'desc' : 'asc');
 
         $issues = RoomIssue::visibleTo($user)->with(['room', 'category', 'department', 'assignedPosition', 'assignedEmployee', 'claimer.employee', 'reporter.employee'])
             ->when($status === 'open', fn ($q) => $q->where('status', '!=', RoomIssue::STATUS_DONE))
@@ -56,11 +61,24 @@ class RoomIssueController extends Controller
                 $like = '%'.addcslashes($term, '%_\\').'%';
                 $q->where(fn ($w) => $w->whereHas('room', fn ($r) => $r->where('number', 'like', $like))->orWhere('location', 'like', $like));
             })
-            ->orderByRaw("case when status = 'selesai' then 1 else 0 end")->orderByRaw("case when priority = 'mendesak' then 0 else 1 end")->orderByDesc('created_at')
+            ->when($sort === null, fn ($q) => $q->orderByRaw("case when status = 'selesai' then 1 else 0 end")->orderByRaw("case when priority = 'mendesak' then 0 else 1 end"))
+            ->when($sort === 'lokasi', fn ($q) => $q->orderByRaw('room_id is null')->orderByRaw("(select cast(number as unsigned) from rooms where rooms.id = room_issues.room_id) $dir")->orderByRaw("(select number from rooms where rooms.id = room_issues.room_id) $dir")->orderBy('location', $dir))
+            ->when($sort === 'kategori', fn ($q) => $q->orderByRaw('(select name from issue_categories where issue_categories.id = room_issues.category_id) is null')->orderByRaw("(select name from issue_categories where issue_categories.id = room_issues.category_id) $dir"))
+            ->when($sort === 'dicatat', fn ($q) => $q->orderBy('created_at', $dir))
+            ->when($sort === 'diteruskan', fn ($q) => $q->orderByRaw("(select name from departments where departments.id = room_issues.assigned_department_id) $dir"))
+            ->when($sort === 'status', fn ($q) => $q->orderByRaw("field(status, 'baru', 'dikerjakan', 'tertunda', 'selesai') $dir"))
+            ->orderByDesc('created_at')->orderByDesc('id')
             ->paginate(self::PER_PAGE)->withQueryString();
+
+        if ($request->ajax()) {
+            // Ganti halaman / urutan tanpa memuat ulang: hanya tabel + paginasi.
+            return view('rooms.issues.partials.list', ['issues' => $issues, 'status' => $status, 'departmentId' => $departmentId, 'categoryId' => $categoryId, 'search' => $search, 'sort' => $sort, 'dir' => $dir]);
+        }
 
         return view('rooms.issues.index', [
             'issues' => $issues,
+            'sort' => $sort,
+            'dir' => $dir,
             'status' => $status,
             'departmentId' => $departmentId,
             'categoryId' => $categoryId,

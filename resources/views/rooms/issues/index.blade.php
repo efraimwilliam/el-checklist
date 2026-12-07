@@ -1,8 +1,6 @@
 <x-app-layout title="{{ __('Kendala') }}">
     @php
         $statusLabels = ['open' => __('Belum selesai'), 'all' => __('Semua'), ...\App\Models\RoomIssue::statusLabels()];
-        $tones = ['baru' => 'bg-rose-50 text-rose-700', 'dikerjakan' => 'bg-sky-50 text-sky-800', 'tertunda' => 'bg-amber-50 text-amber-800', 'selesai' => 'bg-emerald-50 text-emerald-800'];
-        $labels = \App\Models\RoomIssue::statusLabels();
         $me = auth()->user();
         $placeType = old('place_type', $rooms->isEmpty() ? 'location' : 'room');
         // Tautan pintas (tombol + cepat, bookmark, QR): ?catat=1 membuka dialog, ?kamar= mengisi nomor kamar (harus ada di daftar).
@@ -29,6 +27,7 @@
     {{-- Penyaring untuk atasan (HOD, HR, GM, Administrator). Pegawai (Staff) hanya mengisi kendala yang menjadi tugasnya, jadi tidak perlu. --}}
     @if ($me->role !== \App\Enums\Role::Staff)
     <form method="GET" action="{{ route('kamar.issues.index') }}" data-filters class="card mb-5 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1fr_auto] lg:items-end">
+        @if ($sort)<input type="hidden" name="urut" value="{{ $sort }}"><input type="hidden" name="arah" value="{{ $dir }}">@endif
         <div>
             <label for="f-status" class="label">{{ __('Status') }}</label>
             <select id="f-status" name="status" data-default="open" class="input w-full" onchange="this.form.submit()">
@@ -57,41 +56,14 @@
     </form>
     @endif
 
-    <section class="card mb-6 overflow-hidden">
-        @forelse ($issues as $issue)
-            @php
-                $forMe = $issue->status === 'baru' && $issue->isForUser($me);
-                $forMeLabel = $issue->assigned_employee_id !== null && $issue->assigned_employee_id === $me->employee_id ? __('Untuk Anda') : ($issue->assigned_position_id !== null && $issue->assigned_position_id === $me->employee?->checklist_position_id ? __('Untuk jabatan Anda') : __('Untuk departemen Anda'));
-            @endphp
-            <a href="{{ route('kamar.issues.show', $issue) }}" data-issue-row="{{ route('kamar.issues.panel', $issue) }}" class="flex flex-col gap-2 border-b border-slate-100 p-5 transition last:border-0 hover:bg-amber-50/50 sm:flex-row sm:items-start sm:justify-between {{ $forMe ? 'border-l-4 border-l-rose-500 bg-rose-50/40' : '' }}">
-                <div class="min-w-0">
-                    <p class="flex flex-wrap items-center gap-2">
-                        <span class="text-section">{{ $issue->placeTitle() }}</span>
-                        @if ($issue->room?->floor)<span class="text-sm text-slate-500">{{ __('Lantai') }} {{ $issue->room->floor }}</span>@endif
-                        @if (! $issue->room_id)<span class="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs text-sky-800">{{ __('Lokasi lain') }}</span>@endif
-                        @if ($issue->category)<span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-700">{{ $issue->category->name }}</span>@endif
-                        @if ($issue->recurrence > 1)<span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900">{{ __('Berulang ke-:n', ['n' => $issue->recurrence]) }}</span>@endif
-                        @if ($issue->priority === 'mendesak')<span class="rounded-full bg-rose-600 px-2.5 py-0.5 text-xs font-semibold text-white">{{ __('Mendesak') }}</span>@endif
-                        @include('partials.completion-chip', ['record' => $issue])
-                        @if ($forMe)<span class="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-rose-700 ring-1 ring-rose-200">{{ $forMeLabel }}</span>@endif
-                    </p>
-                    <p class="mt-1 text-sm text-slate-700">{{ \Illuminate\Support\Str::limit($issue->description, 140) }}</p>
-                    <p class="mt-1 text-xs text-slate-500">
-                        {{ $issue->created_at->translatedFormat('d M Y H:i') }} · {{ $issue->reporter?->employee?->name ?? $issue->reporter_name ?? __('Pengguna dihapus') }}@if ($issue->source === 'whatsapp') <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">WhatsApp</span>@endif
-                        · {{ $issue->targetLabel() }}
-                        @if ($issue->claimer || $issue->claimer_name) · <span class="font-medium text-sky-800">{{ __('Diambil') }} {{ $issue->claimer?->name() ?? $issue->claimer_name }}</span>@elseif (! $issue->isDone()) · {{ __('Belum diambil') }}@endif
-                    </p>
-                </div>
-                <span class="shrink-0 rounded-full px-3 py-1 text-xs font-semibold {{ $tones[$issue->status] }}">{{ $labels[$issue->status] }}</span>
-            </a>
-        @empty
-            @php($filtered = $search || $departmentId || $categoryId || $status !== 'open')
-            <x-ui.empty-state class="m-4" :title="__('Tidak ada kendala.')" :text="$filtered ? __('Tidak ada yang cocok dengan filter ini. Ubah filter untuk melihat yang lain.') : __('Belum ada kendala yang belum selesai.')">
-                @if ($filtered)<a href="{{ route('kamar.issues.index') }}" class="btn-secondary btn-sm">{{ __('Hapus filter') }}</a>@else<button type="button" class="btn-primary btn-sm" data-open-issue-dialog>{{ __('+ Catat kendala') }}</button>@endif
-            </x-ui.empty-state>
-        @endforelse
-
-        <x-ui.pagination :paginator="$issues" />
+    {{-- Urutan dan ganti halaman memuat ulang hanya isi bagian ini (fetch), tanpa memuat ulang halaman. --}}
+    <style>
+        .it-meta { display: none; }
+        @media (max-width: 767px) { .it-sec { display: none; } .it-meta { display: block; } }
+        [data-issue-list].is-loading { opacity: .55; transition: opacity .15s; pointer-events: none; }
+    </style>
+    <section class="card mb-6 overflow-hidden" data-issue-list>
+        @include('rooms.issues.partials.list')
     </section>
 
     @endunless
@@ -351,6 +323,35 @@
         <div data-issue-body></div>
     </aside>
     <script>
+        // Urutkan kolom dan pindah halaman tanpa memuat ulang halaman; tanpa JavaScript tautannya tetap bekerja biasa.
+        (() => {
+            const list = document.querySelector('[data-issue-list]');
+            if (!list) return;
+            let seq = 0;
+            const load = (url, push) => {
+                const id = ++seq;
+                list.classList.add('is-loading');
+                fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
+                    .then((r) => (r.ok ? r.text() : Promise.reject()))
+                    .then((html) => {
+                        if (id !== seq) return; // klik yang lebih baru sudah berjalan
+                        list.innerHTML = html;
+                        if (push) history.pushState({ issues: true }, '', url);
+                        if (list.getBoundingClientRect().top < 0) list.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    })
+                    .catch(() => { if (id === seq) window.location.href = url; })
+                    .finally(() => { if (id === seq) list.classList.remove('is-loading'); });
+            };
+            list.addEventListener('click', (e) => {
+                const link = e.target.closest('a[data-issue-sort], nav[aria-label] a[href]');
+                if (!link || !list.contains(link) || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                e.preventDefault();
+                load(link.href, true);
+            });
+            window.addEventListener('popstate', () => load(location.href, false));
+        })();
+    </script>
+    <script>
         (() => {
             const panel = document.querySelector('[data-issue-panel]'), back = document.querySelector('[data-issue-backdrop]'), body = panel.querySelector('[data-issue-body]');
             const close = () => { panel.hidden = back.hidden = true; };
@@ -363,11 +364,17 @@
                     .then((html) => { body.innerHTML = html; body.querySelector('[data-issue-close]')?.addEventListener('click', close); })
                     .catch(() => { body.innerHTML = '<p style="padding:1.5rem;font-size:14px;color:#64748b">{{ __('Detail tidak bisa dimuat. Buka halaman penuhnya.') }}</p>'; });
             };
-            document.querySelectorAll('[data-issue-row]').forEach((row) => row.addEventListener('click', (e) => {
-                if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; // buka di tab baru seperti biasa
+            // Delegasi: baris yang diganti lewat fetch (urut / halaman) tetap bisa diketuk.
+            document.addEventListener('click', (e) => {
+                const row = e.target.closest('[data-issue-row]');
+                if (!row || e.button !== 0) return;
+                if (e.metaKey || e.ctrlKey || e.shiftKey) { // tab baru seperti biasa (di luar tautan: buka halaman penuhnya)
+                    if (!e.target.closest('a')) window.open(row.dataset.href, '_blank', 'noopener');
+                    return;
+                }
                 e.preventDefault();
                 open(row.dataset.issueRow);
-            }));
+            });
             back.addEventListener('click', close);
             document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) close(); });
         })();

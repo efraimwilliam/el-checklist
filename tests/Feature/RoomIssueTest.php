@@ -675,3 +675,29 @@ it('lets only the Administrator delete an issue, removes its work history and ph
 
     $this->get(route('kamar.issues.show', $issue))->assertNotFound();
 });
+
+it('sorts the issue list on the server and returns only the table for ajax page changes', function () {
+    $hr = userWithRole(Role::Hr);
+    $eng = Department::factory()->create(['name' => 'Dept Urut A']);
+    $hk = Department::factory()->create(['name' => 'Dept Urut B']);
+    $r305 = \App\Models\Room::create(['number' => '905', 'floor' => 3, 'is_active' => true]);
+    $r1119 = \App\Models\Room::create(['number' => '8119', 'floor' => 1, 'is_active' => true]);
+    $ac = \App\Models\IssueCategory::create(['name' => 'Kat Urut A', 'department_id' => $eng->id, 'is_active' => true]);
+    $lin = \App\Models\IssueCategory::create(['name' => 'Kat Urut B', 'department_id' => $hk->id, 'is_active' => true]);
+    $make = fn ($room, $cat, $dept, $desc, $at) => RoomIssue::forceCreate(['room_id' => $room->id, 'category_id' => $cat->id, 'assigned_department_id' => $dept->id, 'source' => 'staff', 'description' => $desc, 'priority' => 'biasa', 'status' => 'baru', 'reported_by' => $hr->id, 'created_at' => $at, 'updated_at' => $at]);
+    $make($r1119, $lin, $hk, 'Linen kotor 8119', now()->subHour());
+    $make($r305, $ac, $eng, 'AC mati 905', now()->subDay());
+
+    loggedIn($hr);
+    // Kamar diurutkan sebagai angka: 905 sebelum 8119 (bukan urutan huruf).
+    $this->get(route('kamar.issues.index', ['urut' => 'lokasi', 'arah' => 'asc']))->assertOk()->assertSeeInOrder(['Kamar 905', 'Kamar 8119'])->assertSee('data-issue-sort', false);
+    $this->get(route('kamar.issues.index', ['urut' => 'lokasi', 'arah' => 'desc']))->assertSeeInOrder(['Kamar 8119', 'Kamar 905']);
+    $this->get(route('kamar.issues.index', ['urut' => 'kategori']))->assertSeeInOrder(['AC mati 905', 'Linen kotor 8119']);
+    $this->get(route('kamar.issues.index', ['urut' => 'diteruskan', 'arah' => 'desc']))->assertSeeInOrder(['Linen kotor 8119', 'AC mati 905']);
+    $this->get(route('kamar.issues.index', ['urut' => 'dicatat']))->assertSeeInOrder(['Linen kotor 8119', 'AC mati 905']); // terbaru dulu
+    $this->get(route('kamar.issues.index', ['urut' => 'status; drop table']))->assertOk(); // nilai asing diabaikan
+
+    // Permintaan ajax: hanya tabel (tanpa kerangka halaman), urutan ikut.
+    $ajax = $this->get(route('kamar.issues.index', ['urut' => 'lokasi']), ['X-Requested-With' => 'XMLHttpRequest'])->assertOk();
+    expect($ajax->getContent())->toContain('<table')->not->toContain('<html')->not->toContain('issue-dialog');
+});
