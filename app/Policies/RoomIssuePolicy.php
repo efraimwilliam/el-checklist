@@ -72,6 +72,17 @@ class RoomIssuePolicy
             || ($user->role === Role::Hod && $issue->isForUser($user));
     }
 
+    /**
+     * Pindah jadi Permintaan tamu (kendala yang salah jenis): belum selesai, di kamar, dan bukan dari grup WhatsApp (pesannya akan terbaca
+     * ulang jadi kendala lagi; untuk itu pakai Ubah status > Bukan tugas atau Kamus ketik bebas). HR / Administrator, atau HOD departemen tujuannya.
+     */
+    public function convert(User $user, RoomIssue $issue): bool
+    {
+        return ! $issue->isDone() && $issue->room_id !== null && $issue->source !== 'whatsapp'
+            && \Illuminate\Support\Facades\Gate::forUser($user)->allows('guest-requests')
+            && ($user->role->overridesReview() || ($user->role === Role::Hod && $issue->isForUser($user)));
+    }
+
     public function reopen(User $user, RoomIssue $issue): bool
     {
         return $issue->isDone() && $user->role->overridesReview();

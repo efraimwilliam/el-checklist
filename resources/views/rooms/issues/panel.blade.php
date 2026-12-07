@@ -59,6 +59,7 @@
         <div><dt style="color:#94a3b8;font-size:11px">{{ __('Diteruskan ke') }}</dt><dd style="margin:0;font-weight:600;color:#1e293b">{{ $issue->targetLabel() }}</dd></div>
         <div><dt style="color:#94a3b8;font-size:11px">{{ __('Ditangani') }}</dt><dd style="margin:0;font-weight:600;color:#1e293b">{{ $issue->claimer?->name() ?? $issue->claimer_name ?? '—' }}</dd></div>
     </dl>
+    @include('rooms.issues.partials.convert')
 
     @if ($sets['before']->isNotEmpty() || $sets['after']->isNotEmpty())
         <p style="{{ $small }}">{{ __('Foto') }}</p>

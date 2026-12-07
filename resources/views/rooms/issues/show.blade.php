@@ -115,6 +115,10 @@
         </dl>
     </section>
 
+    @can('convert', $issue)
+        <div class="mb-6">@include('rooms.issues.partials.convert')</div>
+    @endcan
+
     {{-- Kendala selesai: ringkas di satu kartu hijau (HR / Administrator bisa membuka kembali). --}}
     @if ($doneStatus)
         <section class="card mb-6 flex flex-wrap items-center justify-between gap-3 border-emerald-200 bg-emerald-50/60 p-5">

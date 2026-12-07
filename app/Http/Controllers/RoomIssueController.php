@@ -7,6 +7,7 @@ use App\Chat\ChatPoster;
 use App\Models\ChatThread;
 use App\Models\Department;
 use App\Models\Employee;
+use App\Models\GuestRequest;
 use App\Models\IssueCategory;
 use App\Models\Position;
 use App\Models\Room;
@@ -572,6 +573,58 @@ class RoomIssueController extends Controller
     public function destroy(Request $request, RoomIssue $issue): RedirectResponse
     {
         Gate::authorize('delete', $issue);
+        $title = $this->purge($issue);
+
+        return redirect()->route('kamar.issues.index')->with('status', __('Kendala #:id (:place) dihapus.', ['id' => $issue->id, 'place' => $title]));
+    }
+
+    /**
+     * Kendala yang sebenarnya Permintaan tamu: dibuat permintaannya (kamar, prioritas, pencatat, waktu catat, dan pengambil dipertahankan),
+     * lalu kendalanya dihapus (catatan pekerjaan dan fotonya ikut; tercatat di Log aplikasi). Hak: lihat RoomIssuePolicy::convert.
+     */
+    public function convertToRequest(Request $request, RoomIssue $issue): RedirectResponse
+    {
+        Gate::authorize('convert', $issue);
+        $data = $request->validate([
+            'kind' => ['required', 'string', Rule::in(GuestRequest::kinds()->active()->keys()->all())],
+            'qty' => ['nullable', 'integer', 'min:1', 'max:20'],
+            'item_name' => ['nullable', 'string', 'max:80'],
+            'note' => ['nullable', 'string', 'max:500'],
+        ], ['kind.required' => __('Pilih jenis permintaannya.'), 'kind.in' => __('Pilih jenis permintaannya.')]);
+
+        $kind = $data['kind'];
+        $note = trim((string) ($data['note'] ?? '')) ?: null;
+        $claimed = $issue->claimed_by !== null || $issue->claimer_name !== null;
+        $guestRequest = (new GuestRequest)->forceFill([
+            'room_id' => $issue->room_id, 'kind' => $kind,
+            'item_name' => $kind === 'other' ? (trim((string) ($data['item_name'] ?? '')) ?: Str::limit((string) $issue->description, 80, '')) : null,
+            'quantity' => GuestRequest::kinds()->hasQuantity($kind) ? (int) ($data['qty'] ?? 1) : 1,
+            'note' => $note, 'priority' => $issue->priority, 'requested_by' => $issue->reported_by ?? $request->user()->id, 'reporter_name' => $issue->reporter_name,
+            'assigned_department_id' => GuestRequest::kinds()->departmentFor($kind) ?? $issue->assigned_department_id,
+            'status' => $claimed ? GuestRequest::STATUS_CLAIMED : GuestRequest::STATUS_NEW,
+            'claimed_by' => $claimed ? $issue->claimed_by : null, 'claimer_name' => $claimed ? $issue->claimer_name : null, 'claimed_at' => $claimed ? ($issue->claimed_at ?? now()) : null,
+            'created_at' => $issue->created_at,
+        ]);
+
+        $title = $issue->placeTitle();
+        DB::transaction(function () use ($guestRequest, $issue, $title, $kind) {
+            $guestRequest->save(); // diamati AuditObserver: guest_request.created
+            AuditLogger::record('room_issue.converted', 'RoomIssue', $issue->id, 'Kendala #'.$issue->id.' ('.$title.') dipindah jadi permintaan tamu #'.$guestRequest->id.' ('.(GuestRequest::kindLabels()[$kind] ?? $kind).')', ['uraian' => [(string) $issue->description, null]]);
+            $this->purge($issue);
+        });
+
+        return redirect()->route('permintaan.index')->with('status', __('Kendala #:id (:place) dipindah jadi permintaan tamu.', ['id' => $issue->id, 'place' => $title]));
+    }
+
+    /**
+     * Hapus kendala beserta turunannya. Catatan pekerjaan dan fotonya ikut terhapus (berkas foto juga dihapus dari disk).
+     * Kartu kendala di obrolan menjadi "Kendala ini sudah dihapus", obrolan khusus kendala itu tetap ada dengan judul yang jelas,
+     * dan kaitan Chronology Report dilepas. Semuanya tercatat lengkap di Log aplikasi, termasuk isi catatan yang hilang.
+     *
+     * @return string judul tempat kendala (untuk pesan)
+     */
+    private function purge(RoomIssue $issue): string
+    {
         $issue->load(['room', 'category', 'updates.user.employee', 'updates.photos']);
 
         $title = $issue->placeTitle();
@@ -596,7 +649,7 @@ class RoomIssueController extends Controller
             Storage::disk(config('checklist.photos.disk'))->delete($paths);
         }
 
-        return redirect()->route('kamar.issues.index')->with('status', __('Kendala #:id (:place) dihapus.', ['id' => $issue->id, 'place' => $title]));
+        return $title;
     }
 
     public function reopen(Request $request, RoomIssue $issue): RedirectResponse

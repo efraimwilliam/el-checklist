@@ -713,3 +713,69 @@ it('sorts the issue list on the server and returns only the table for ajax page 
     // Halaman penuh: toolbar dengan chip berjumlah.
     $this->get(route('kamar.issues.index'))->assertOk()->assertSee('data-issue-filters', false)->assertSee('data-count="open"', false)->assertSee('Belum selesai');
 });
+
+it('moves a wrongly typed issue to Permintaan tamu, keeping reporter, time, priority and claimer, and deletes the issue', function () {
+    $hr = userWithRole(Role::Hr);
+    $reporter = userWithRole(Role::Staff);
+    $dept = Department::factory()->create(['name' => 'Dept Pindah']);
+    $room = Room::create(['number' => '9217', 'floor' => 9, 'is_active' => true]);
+    $at = now()->subDays(2);
+    $make = fn (array $extra = []) => RoomIssue::forceCreate(array_merge(['room_id' => $room->id, 'assigned_department_id' => $dept->id, 'source' => 'staff', 'description' => '9217 req mosquito electric..tamu kluar', 'priority' => 'mendesak', 'status' => 'baru', 'reported_by' => $reporter->id, 'created_at' => $at, 'updated_at' => $at], $extra));
+    $kind = \App\Models\GuestRequest::kinds()->active()->keys()->first();
+
+    loggedIn($hr);
+    $issue = $make();
+    $this->get(route('kamar.issues.show', $issue))->assertOk()->assertSee('Bukan kendala? Pindahkan ke Permintaan tamu');
+    $this->get(route('kamar.issues.panel', $issue))->assertOk()->assertSee(route('kamar.issues.convert', $issue), false);
+
+    // Jenis wajib dan harus yang aktif; kendala tetap ada bila ditolak.
+    $this->post(route('kamar.issues.convert', $issue), ['kind' => 'tidak-ada'])->assertSessionHasErrors('kind');
+    expect(RoomIssue::find($issue->id))->not->toBeNull();
+
+    $this->post(route('kamar.issues.convert', $issue), ['kind' => $kind, 'qty' => 2, 'note' => 'Tamu minta raket nyamuk'])->assertRedirect(route('permintaan.index'));
+    expect(RoomIssue::find($issue->id))->toBeNull();
+    $request = \App\Models\GuestRequest::firstWhere('room_id', $room->id);
+    expect($request->kind)->toBe($kind)->and($request->note)->toBe('Tamu minta raket nyamuk')->and($request->priority)->toBe('mendesak')
+        ->and($request->requested_by)->toBe($reporter->id)->and($request->status)->toBe('baru')->and($request->created_at->timestamp)->toBe($at->timestamp);
+    expect(\App\Models\AuditLog::where('action', 'room_issue.converted')->exists())->toBeTrue();
+
+    // Sudah diambil: permintaannya juga berstatus diambil oleh orang yang sama.
+    $taker = userWithRole(Role::Staff);
+    $claimed = $make(['status' => 'dikerjakan', 'claimed_by' => $taker->id, 'claimed_at' => $at->copy()->addHour()]);
+    $this->post(route('kamar.issues.convert', $claimed), ['kind' => 'other', 'item_name' => 'Raket nyamuk'])->assertRedirect(route('permintaan.index'));
+    $other = \App\Models\GuestRequest::where('kind', 'other')->first();
+    expect($other->status)->toBe('diambil')->and($other->claimed_by)->toBe($taker->id)->and($other->item_name)->toBe('Raket nyamuk');
+});
+
+it('only lets HR, Administrator or the department HOD move an open, non-WhatsApp room issue', function () {
+    $reporter = userWithRole(Role::Staff);
+    $dept = Department::factory()->create(['name' => 'Dept Hak A']);
+    $otherDept = Department::factory()->create(['name' => 'Dept Hak B']);
+    $room = Room::create(['number' => '9218', 'floor' => 9, 'is_active' => true]);
+    $make = fn (array $extra = []) => RoomIssue::forceCreate(array_merge(['room_id' => $room->id, 'assigned_department_id' => $dept->id, 'source' => 'staff', 'description' => 'Minta handuk', 'priority' => 'biasa', 'status' => 'baru', 'reported_by' => $reporter->id], $extra));
+    $kind = \App\Models\GuestRequest::kinds()->active()->keys()->first();
+
+    $hodOwn = userWithRole(Role::Hod);
+    $hodOwn->departments()->attach($dept->id);
+    $hodOther = userWithRole(Role::Hod);
+    $hodOther->departments()->attach($otherDept->id);
+
+    $issue = $make();
+    foreach ([[$reporter, 403], [$hodOther, 403]] as [$user, $code]) {
+        loggedIn($user);
+        $this->post(route('kamar.issues.convert', $issue), ['kind' => $kind])->assertStatus($code);
+        $this->post('/logout');
+    }
+    expect(RoomIssue::find($issue->id))->not->toBeNull();
+
+    loggedIn($hodOwn);
+    $this->post(route('kamar.issues.convert', $make(['room_id' => $room->id])), ['kind' => $kind])->assertRedirect(route('permintaan.index'));
+    $this->post('/logout');
+
+    // Dari grup WhatsApp, sudah selesai, atau bukan di kamar: tidak bisa dipindah (tombol pun tidak tampil).
+    loggedIn(userWithRole(Role::Hr));
+    foreach ([$make(['source' => 'whatsapp', 'source_ref' => sha1('x')]), $make(['status' => 'selesai']), $make(['room_id' => null, 'location' => 'Lobby'])] as $blocked) {
+        $this->post(route('kamar.issues.convert', $blocked), ['kind' => $kind])->assertForbidden();
+        $this->get(route('kamar.issues.show', $blocked))->assertOk()->assertDontSee('Bukan kendala? Pindahkan');
+    }
+});

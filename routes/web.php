@@ -133,6 +133,7 @@ Route::middleware(['auth', EnsureActiveSession::class, VerifySsoSession::class])
     Route::post('/laporan/tindak-lanjut/{item}', [ReportController::class, 'followUp'])->name('laporan.followup');
     Route::get('/laporan/bulanan', [ReportController::class, 'monthly'])->name('laporan.monthly');
     Route::get('/laporan/parameter', [ReportController::class, 'parameters'])->name('laporan.parameters');
+    Route::post('/kamar/kendala/{issue}/jadikan-permintaan', [RoomIssueController::class, 'convertToRequest'])->whereNumber('issue')->name('kamar.issues.convert');
     Route::get('/laporan/permintaan', [ReportController::class, 'requests'])->name('laporan.requests');
     Route::get('/laporan/kamar', [ReportController::class, 'rooms'])->name('laporan.rooms');
     Route::get('/laporan/kamar/gedung', [ReportController::class, 'building'])->name('laporan.building');
