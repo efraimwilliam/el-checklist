@@ -24,43 +24,85 @@
         </a>
     @endif
 
-    {{-- Penyaring untuk atasan (HOD, HR, GM, Administrator). Pegawai (Staff) hanya mengisi kendala yang menjadi tugasnya, jadi tidak perlu. --}}
+    {{-- Penyaring untuk atasan (HOD, HR, GM, Administrator). Pegawai (Staff) hanya mengisi kendala yang menjadi tugasnya, jadi tidak perlu.
+         Berubah = daftar dimuat ulang lewat fetch (tanpa memuat ulang halaman); tanpa JavaScript tombol Terapkan muncul. --}}
     @if ($me->role !== \App\Enums\Role::Staff)
-    <form method="GET" action="{{ route('kamar.issues.index') }}" data-filters class="card mb-5 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1fr_auto] lg:items-end">
-        @if ($sort)<input type="hidden" name="urut" value="{{ $sort }}"><input type="hidden" name="arah" value="{{ $dir }}">@endif
-        <div>
-            <label for="f-status" class="label">{{ __('Status') }}</label>
-            <select id="f-status" name="status" data-default="open" class="input w-full" onchange="this.form.submit()">
-                @foreach ($statusLabels as $value => $label)<option value="{{ $value }}" @selected($status === $value)>{{ $label }}</option>@endforeach
-            </select>
-        </div>
-        <div>
-            <label for="f-department" class="label">{{ __('Departemen penanggung jawab') }}</label>
-            <select id="f-department" name="department_id" class="input w-full" onchange="this.form.submit()">
-                <option value="">{{ __('Semua') }}</option>
+    <?php
+        $statusTabs = ['open' => $statusLabels['open'], 'baru' => $statusLabels['baru'], 'dikerjakan' => $statusLabels['dikerjakan'], 'tertunda' => $statusLabels['tertunda'], 'selesai' => $statusLabels['selesai'], 'all' => $statusLabels['all']];
+        $hasFilter = $search || $departmentId || $categoryId || $status !== 'open';
+    ?>
+    <form method="GET" action="{{ route('kamar.issues.index') }}" data-issue-filters class="kf">
+        <input type="hidden" name="urut" value="{{ $sort }}"><input type="hidden" name="arah" value="{{ $sort ? $dir : '' }}">
+        <div class="kf-bar">
+            <label class="kf-search">
+                <span class="sr-only">{{ __('Cari lokasi') }}</span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <input type="search" name="q" value="{{ $search }}" maxlength="30" class="input" placeholder="{{ __('Cari kamar atau lokasi, mis. 305 / Lobby') }}" autocomplete="off">
+            </label>
+            <select name="department_id" class="input kf-select" aria-label="{{ __('Departemen penanggung jawab') }}">
+                <option value="">{{ __('Semua departemen') }}</option>
                 @foreach ($departments as $department)<option value="{{ $department->id }}" @selected($departmentId === $department->id)>{{ $department->name }}</option>@endforeach
             </select>
-        </div>
-        <div>
-            <label for="f-category" class="label">{{ __('Kategori') }}</label>
-            <select id="f-category" name="category_id" class="input w-full" onchange="this.form.submit()">
-                <option value="">{{ __('Semua') }}</option>
+            <select name="category_id" class="input kf-select" aria-label="{{ __('Kategori') }}">
+                <option value="">{{ __('Semua kategori') }}</option>
                 @foreach ($categories as $category)<option value="{{ $category->id }}" @selected($categoryId === $category->id)>{{ $category->name }}</option>@endforeach
             </select>
+            <select class="input kf-sortsel" data-sort-select aria-label="{{ __('Urutkan') }}">
+                @foreach (['' => __('Urutan bawaan'), 'lokasi:asc' => __('Lokasi (kecil ke besar)'), 'lokasi:desc' => __('Lokasi (besar ke kecil)'), 'dicatat:desc' => __('Terbaru dicatat'), 'dicatat:asc' => __('Terlama dicatat'), 'kategori:asc' => __('Kategori (A-Z)'), 'diteruskan:asc' => __('Diteruskan ke (A-Z)'), 'status:asc' => __('Status (Baru dulu)'), 'status:desc' => __('Status (Done dulu)')] as $value => $label)
+                    <option value="{{ $value }}" @selected(($sort ? $sort.':'.$dir : '') === $value)>{{ $label }}</option>
+                @endforeach
+            </select>
+            <button type="button" class="kf-reset" data-filter-reset @unless ($hasFilter) hidden @endunless>{{ __('Hapus filter') }}</button>
+            <noscript><button class="btn-primary btn-sm">{{ __('Terapkan') }}</button></noscript>
         </div>
-        <div>
-            <label for="f-search" class="label">{{ __('Lokasi') }}</label>
-            <input id="f-search" type="search" name="q" value="{{ $search }}" maxlength="30" class="input w-full" placeholder="{{ __('mis. 305 atau Lobby') }}">
+        <div class="kf-tabs" role="radiogroup" aria-label="{{ __('Status') }}">
+            @foreach ($statusTabs as $value => $label)
+                <label class="kf-tab"><input type="radio" name="status" value="{{ $value }}" @checked($status === $value)>{{ $label }} <span class="kf-n" data-count="{{ $value }}">{{ $counts[$value] ?? 0 }}</span></label>
+            @endforeach
         </div>
-        <button class="btn-primary">{{ __('Cari') }}</button>
     </form>
     @endif
 
     {{-- Urutan dan ganti halaman memuat ulang hanya isi bagian ini (fetch), tanpa memuat ulang halaman. --}}
     <style>
-        .it-meta { display: none; }
-        @media (max-width: 767px) { .it-sec { display: none; } .it-meta { display: block; } }
+        .it-meta, .kf-sortsel { display: none; }
+        .it-forme { box-shadow: inset 4px 0 0 #f43f5e; }
+        /* HP: baris tabel jadi kartu (judul kolom disembunyikan; urutan lewat pilihan "Urutkan" di toolbar). */
+        @media (max-width: 767px) {
+            .it-table td.it-sec { display: none; }
+            .it-meta, .kf-sortsel { display: block; }
+            .it-table thead { display: none; }
+            .it-table, .it-table tbody, .it-table tr, .it-table td { display: block; }
+            .it-table tr { position: relative; padding: .85rem 1rem; }
+            .it-table td { padding: 0; }
+            .it-table td.it-loc { padding-right: 6.5rem; }
+            .it-table td.it-status { position: absolute; top: .85rem; right: 1rem; }
+            .it-table td.it-desc { min-width: 0; margin-top: .35rem; }
+        }
         [data-issue-list].is-loading { opacity: .55; transition: opacity .15s; pointer-events: none; }
+        /* Toolbar filter: satu baris cari + dropdown, di bawahnya chip status berjumlah. */
+        .kf { margin-bottom: 1.25rem; }
+        .kf-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem; }
+        .kf-search { position: relative; display: block; flex: 1 1 16rem; min-width: 12rem; }
+        .kf-search svg { position: absolute; left: .9rem; top: 50%; transform: translateY(-50%); color: #94a3b8; pointer-events: none; }
+        .kf-search .input { width: 100%; padding-left: 2.6rem; }
+        .kf-select { flex: 0 1 13.5rem; min-width: 9.5rem; width: auto; }
+        .kf-reset { border: 0; background: none; padding: .4rem .5rem; font-size: .875rem; font-weight: 600; color: #8a4b2a; cursor: pointer; }
+        .kf-reset:hover { text-decoration: underline; }
+        .kf-tabs { display: flex; gap: .5rem; margin-top: .75rem; overflow-x: auto; padding: .125rem .125rem .375rem; scrollbar-width: none; }
+        .kf-tabs::-webkit-scrollbar { display: none; }
+        .kf-tab { position: relative; display: inline-flex; align-items: center; gap: .45rem; flex: none; white-space: nowrap; cursor: pointer; border: 1px solid #e7dfce; border-radius: 9999px; background: #fff; padding: .4rem .5rem .4rem .9rem; font-size: .875rem; font-weight: 500; color: #475569; transition: background .12s, color .12s, border-color .12s; }
+        .kf-tab:hover { background: #fbf6e9; }
+        .kf-tab input { position: absolute; opacity: 0; pointer-events: none; }
+        .kf-tab:has(input:checked) { border-color: #1f1a15; background: #1f1a15; color: #fff; }
+        .kf-tab:has(input:focus-visible) { outline: 2px solid #c9a24a; outline-offset: 2px; }
+        .kf-n { min-width: 1.5rem; border-radius: 9999px; background: #f1ece0; padding: .05rem .45rem; text-align: center; font-size: .72rem; font-weight: 600; color: #6b5f4a; font-variant-numeric: tabular-nums; }
+        .kf-tab:has(input:checked) .kf-n { background: rgba(255, 255, 255, .18); color: #fff; }
+        /* HP: dua dropdown berdampingan, pilihan urut satu baris (harus sesudah aturan dasar di atas). */
+        @media (max-width: 767px) {
+            .kf-select { box-sizing: border-box; min-width: 0; max-width: none; flex: 1 1 calc(50% - .35rem); }
+            .kf-sortsel { box-sizing: border-box; flex: 1 1 100%; width: 100%; }
+        }
     </style>
     <section class="card mb-6 overflow-hidden" data-issue-list>
         @include('rooms.issues.partials.list')
@@ -323,24 +365,57 @@
         <div data-issue-body></div>
     </aside>
     <script>
-        // Urutkan kolom dan pindah halaman tanpa memuat ulang halaman; tanpa JavaScript tautannya tetap bekerja biasa.
+        // Filter, urutan kolom, dan pindah halaman tanpa memuat ulang halaman; tanpa JavaScript semuanya tetap bekerja sebagai halaman penuh.
         (() => {
             const list = document.querySelector('[data-issue-list]');
             if (!list) return;
+            const form = document.querySelector('[data-issue-filters]');
+            const base = location.pathname; // selalu sealamat dengan halaman (tanpa bergantung pada host di tautan)
             let seq = 0;
-            const load = (url, push) => {
+            const defaults = (p) => !((p.get('status') && p.get('status') !== 'open') || p.get('department_id') || p.get('category_id') || p.get('q'));
+            // Isi form mengikuti alamat (dipakai saat tombol Kembali / hapus filter) dan tombol "Hapus filter" tampil hanya bila ada filter.
+            const sync = (url) => {
+                if (!form) return;
+                const p = new URL(url, location.href).searchParams;
+                form.querySelectorAll('input[name=status]').forEach((r) => { r.checked = r.value === (p.get('status') || 'open'); });
+                form.elements.department_id.value = p.get('department_id') || '';
+                form.elements.category_id.value = p.get('category_id') || '';
+                form.elements.q.value = p.get('q') || '';
+                form.elements.urut.value = p.get('urut') || '';
+                form.elements.arah.value = p.get('urut') ? (p.get('arah') || '') : '';
+                const sortSel = form.querySelector('[data-sort-select]');
+                const key = p.get('urut') ? p.get('urut') + ':' + (p.get('arah') || 'asc') : '';
+                sortSel.value = [...sortSel.options].some((o) => o.value === key) ? key : '';
+                form.querySelector('[data-filter-reset]').hidden = defaults(p);
+            };
+            const load = (target, push) => {
+                const u = new URL(target, location.href);
+                const url = u.pathname + u.search; // relatif: pushState / fetch tidak pernah lintas asal
                 const id = ++seq;
                 list.classList.add('is-loading');
-                fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
-                    .then((r) => (r.ok ? r.text() : Promise.reject()))
-                    .then((html) => {
+                fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' }, credentials: 'same-origin' })
+                    .then((r) => (r.ok ? r.json() : Promise.reject()))
+                    .then((data) => {
                         if (id !== seq) return; // klik yang lebih baru sudah berjalan
-                        list.innerHTML = html;
+                        list.innerHTML = data.html;
+                        Object.entries(data.counts || {}).forEach(([k, n]) => document.querySelectorAll('[data-count="' + k + '"]').forEach((el) => { el.textContent = n; }));
                         if (push) history.pushState({ issues: true }, '', url);
+                        sync(url);
                         if (list.getBoundingClientRect().top < 0) list.scrollIntoView({ behavior: 'smooth', block: 'start' });
                     })
                     .catch(() => { if (id === seq) window.location.href = url; })
                     .finally(() => { if (id === seq) list.classList.remove('is-loading'); });
+            };
+            // Alamat dari isi form: hanya yang bukan bawaan; urutan ikut, halaman kembali ke 1.
+            const apply = () => {
+                const p = new URLSearchParams();
+                const status = form.querySelector('input[name=status]:checked')?.value;
+                if (status && status !== 'open') p.set('status', status);
+                ['department_id', 'category_id'].forEach((k) => { if (form.elements[k].value) p.set(k, form.elements[k].value); });
+                const q = form.elements.q.value.trim();
+                if (q) p.set('q', q);
+                if (form.elements.urut.value) { p.set('urut', form.elements.urut.value); p.set('arah', form.elements.arah.value || 'asc'); }
+                load(base + (p.toString() ? '?' + p : ''), true);
             };
             list.addEventListener('click', (e) => {
                 const link = e.target.closest('a[data-issue-sort], nav[aria-label] a[href]');
@@ -348,9 +423,25 @@
                 e.preventDefault();
                 load(link.href, true);
             });
+            if (form) {
+                let timer;
+                form.addEventListener('change', (e) => {
+                    if (e.target.matches('[data-sort-select]')) { // gabungan "kolom:arah" -> dua kolom tersembunyi
+                        const [col, dir] = e.target.value.split(':');
+                        form.elements.urut.value = col || '';
+                        form.elements.arah.value = dir || '';
+                        return apply();
+                    }
+                    if (e.target.name !== 'q') apply();
+                });
+                form.elements.q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(apply, 350); });
+                form.addEventListener('submit', (e) => { e.preventDefault(); clearTimeout(timer); apply(); });
+                form.querySelector('[data-filter-reset]').addEventListener('click', () => load(base, true));
+            }
             window.addEventListener('popstate', () => load(location.href, false));
         })();
     </script>
+
     <script>
         (() => {
             const panel = document.querySelector('[data-issue-panel]'), back = document.querySelector('[data-issue-backdrop]'), body = panel.querySelector('[data-issue-body]');

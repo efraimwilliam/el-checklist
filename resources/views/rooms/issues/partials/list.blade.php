@@ -19,7 +19,7 @@
     </x-ui.empty-state>
 @else
     <div class="overflow-x-auto">
-        <table class="min-w-full text-sm">
+        <table class="it-table min-w-full text-sm">
             <thead class="bg-gold-50 text-left text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">
                 <tr>
                     @foreach ($columns as [$key, $label, $cls])
@@ -41,9 +41,9 @@
                         $reporter = $issue->reporter?->employee?->name ?? $issue->reporter_name ?? __('Pengguna dihapus');
                         $claimer = $issue->claimer?->name() ?? $issue->claimer_name;
                     @endphp
-                    <tr class="cursor-pointer align-top hover:bg-amber-50/50 {{ $forMe ? 'bg-rose-50/40' : '' }}" data-issue-row="{{ route('kamar.issues.panel', $issue) }}" data-href="{{ route('kamar.issues.show', $issue) }}">
-                        <td class="{{ $th }} {{ $forMe ? 'border-l-4 border-l-rose-500' : '' }}">
-                            <a href="{{ route('kamar.issues.show', $issue) }}" class="text-section hover:underline">{{ $issue->placeTitle() }}</a>
+                    <tr class="cursor-pointer align-top hover:bg-amber-50/50 {{ $forMe ? 'it-forme bg-rose-50/40' : '' }}" data-issue-row="{{ route('kamar.issues.panel', $issue) }}" data-href="{{ route('kamar.issues.show', $issue) }}">
+                        <td class="{{ $th }} it-loc">
+                            <a href="{{ route('kamar.issues.show', $issue) }}" class="whitespace-nowrap text-base font-semibold text-slate-900 hover:underline">{{ $issue->placeTitle() }}</a>
                             @if ($issue->room?->floor)<span class="block text-xs text-slate-500">{{ __('Lantai') }} {{ $issue->room->floor }}</span>@endif
                             <span class="mt-1 flex flex-wrap items-center gap-1">
                                 @if (! $issue->room_id)<span class="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs text-sky-800">{{ __('Lokasi lain') }}</span>@endif
@@ -53,7 +53,7 @@
                             </span>
                         </td>
                         <td class="{{ $th }} it-sec">@if ($issue->category)<span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-700">{{ $issue->category->name }}</span>@else<span class="text-slate-400">—</span>@endif</td>
-                        <td class="{{ $th }} min-w-64">
+                        <td class="{{ $th }} it-desc min-w-64">
                             <p class="text-slate-700">{{ \Illuminate\Support\Str::limit($issue->description, 140) }}</p>
                             <span class="mt-1 flex flex-wrap items-center gap-1">@include('partials.completion-chip', ['record' => $issue])@if ($issue->source === 'whatsapp')<span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">WhatsApp</span>@endif</span>
                             {{-- Di HP kolom samping disembunyikan; ringkasannya pindah ke sini. --}}
@@ -62,7 +62,7 @@
                         <td class="{{ $th }} it-sec whitespace-nowrap tabular-nums">{{ $issue->created_at->translatedFormat('d M Y H:i') }}<span class="block text-xs text-slate-500">{{ $reporter }}</span></td>
                         <td class="{{ $th }} it-sec">{{ $issue->targetLabel() }}</td>
                         <td class="{{ $th }} it-sec">@if ($claimer)<span class="font-medium text-sky-800">{{ $claimer }}</span>@elseif (! $issue->isDone())<span class="text-slate-400">{{ __('Belum diambil') }}</span>@else<span class="text-slate-400">—</span>@endif</td>
-                        <td class="{{ $th }}"><span class="inline-block rounded-full px-3 py-1 text-xs font-semibold {{ $tones[$issue->status] }}">{{ $labels[$issue->status] }}</span></td>
+                        <td class="{{ $th }} it-status"><span class="inline-block rounded-full px-3 py-1 text-xs font-semibold {{ $tones[$issue->status] }}">{{ $labels[$issue->status] }}</span></td>
                     </tr>
                 @endforeach
             </tbody>

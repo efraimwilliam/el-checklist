@@ -485,13 +485,13 @@ it('hides the filter form from Staff but keeps it for managers', function () {
     reportIssue($this);
 
     loggedIn($this->engStaff);
-    $this->get(route('kamar.issues.index'))->assertOk()->assertSee('Lampu kamar mandi mati')->assertDontSee('id="f-status"', false)->assertDontSee('Departemen penanggung jawab');
+    $this->get(route('kamar.issues.index'))->assertOk()->assertSee('Lampu kamar mandi mati')->assertDontSee('name="department_id"', false)->assertDontSee('Departemen penanggung jawab');
     $this->post('/logout');
 
     $hod = staffOf($this->eng, Role::Hod);
     $hod->departments()->attach($this->eng->id);
     loggedIn($hod);
-    $this->get(route('kamar.issues.index'))->assertOk()->assertSee('id="f-status"', false)->assertSee('Departemen penanggung jawab');
+    $this->get(route('kamar.issues.index'))->assertOk()->assertSee('name="department_id"', false)->assertSee('Departemen penanggung jawab');
 });
 
 it('builds a printable chronology report with ordered events, gaps and response and handling times', function () {
@@ -697,7 +697,19 @@ it('sorts the issue list on the server and returns only the table for ajax page 
     $this->get(route('kamar.issues.index', ['urut' => 'dicatat']))->assertSeeInOrder(['Linen kotor 8119', 'AC mati 905']); // terbaru dulu
     $this->get(route('kamar.issues.index', ['urut' => 'status; drop table']))->assertOk(); // nilai asing diabaikan
 
-    // Permintaan ajax: hanya tabel (tanpa kerangka halaman), urutan ikut.
-    $ajax = $this->get(route('kamar.issues.index', ['urut' => 'lokasi']), ['X-Requested-With' => 'XMLHttpRequest'])->assertOk();
-    expect($ajax->getContent())->toContain('<table')->not->toContain('<html')->not->toContain('issue-dialog');
+    // Permintaan ajax: JSON berisi hanya tabel (tanpa kerangka halaman) + jumlah per status untuk chip.
+    $ajax = $this->get(route('kamar.issues.index', ['urut' => 'lokasi']), ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()->assertJsonStructure(['html', 'counts']);
+    expect($ajax->json('html'))->toContain('<table')->not->toContain('<html')->not->toContain('issue-dialog');
+    expect($ajax->json('counts'))->toMatchArray(['open' => 2, 'all' => 2, 'baru' => 2, 'dikerjakan' => 0, 'selesai' => 0]);
+
+    // Filter lewat ajax: departemen, pencarian lokasi, dan status; jumlah chip ikut penyaring (kecuali status).
+    $byDept = $this->get(route('kamar.issues.index', ['department_id' => $hk->id]), ['X-Requested-With' => 'XMLHttpRequest'])->assertOk();
+    expect($byDept->json('html'))->toContain('Linen kotor 8119')->not->toContain('AC mati 905');
+    expect($byDept->json('counts'))->toMatchArray(['open' => 1, 'all' => 1]);
+    $bySearch = $this->get(route('kamar.issues.index', ['q' => '905']), ['X-Requested-With' => 'XMLHttpRequest'])->assertOk();
+    expect($bySearch->json('html'))->toContain('AC mati 905')->not->toContain('Linen kotor 8119');
+    $this->get(route('kamar.issues.index', ['status' => 'selesai']), ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()->assertJsonPath('counts.open', 2);
+
+    // Halaman penuh: toolbar dengan chip berjumlah.
+    $this->get(route('kamar.issues.index'))->assertOk()->assertSee('data-issue-filters', false)->assertSee('data-count="open"', false)->assertSee('Belum selesai');
 });

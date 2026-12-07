@@ -39,7 +39,7 @@ class RoomIssueController extends Controller
 
     public function __construct(private RoomIssuePhotoService $photos) {}
 
-    public function index(Request $request): View
+    public function index(Request $request): View|JsonResponse
     {
         Gate::authorize('room-issues');
         $user = $request->user();
@@ -52,15 +52,22 @@ class RoomIssueController extends Controller
         $sort = in_array($request->query('urut'), self::SORTS, true) ? (string) $request->query('urut') : null;
         $dir = in_array($request->query('arah'), ['asc', 'desc'], true) ? (string) $request->query('arah') : ($sort === 'dicatat' ? 'desc' : 'asc');
 
-        $issues = RoomIssue::visibleTo($user)->with(['room', 'category', 'department', 'assignedPosition', 'assignedEmployee', 'claimer.employee', 'reporter.employee'])
-            ->when($status === 'open', fn ($q) => $q->where('status', '!=', RoomIssue::STATUS_DONE))
-            ->when(in_array($status, RoomIssue::STATUSES, true), fn ($q) => $q->where('status', $status))
+        // Penyaring departemen / kategori / lokasi (tanpa status): dipakai daftar dan hitungan per status di chip.
+        $filtered = fn () => RoomIssue::visibleTo($user)
             ->when($departmentId, fn ($q, $id) => $q->where('assigned_department_id', $id))
             ->when($categoryId, fn ($q, $id) => $q->where('category_id', $id))
             ->when($search, function ($q, $term) {
                 $like = '%'.addcslashes($term, '%_\\').'%';
                 $q->where(fn ($w) => $w->whereHas('room', fn ($r) => $r->where('number', 'like', $like))->orWhere('location', 'like', $like));
-            })
+            });
+        $byStatus = $filtered()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
+        $counts = collect(RoomIssue::STATUSES)->mapWithKeys(fn ($s) => [$s => (int) ($byStatus[$s] ?? 0)])->all();
+        $counts['open'] = $counts['baru'] + $counts['dikerjakan'] + $counts['tertunda'];
+        $counts['all'] = array_sum($byStatus->all());
+
+        $issues = $filtered()->with(['room', 'category', 'department', 'assignedPosition', 'assignedEmployee', 'claimer.employee', 'reporter.employee'])
+            ->when($status === 'open', fn ($q) => $q->where('status', '!=', RoomIssue::STATUS_DONE))
+            ->when(in_array($status, RoomIssue::STATUSES, true), fn ($q) => $q->where('status', $status))
             ->when($sort === null, fn ($q) => $q->orderByRaw("case when status = 'selesai' then 1 else 0 end")->orderByRaw("case when priority = 'mendesak' then 0 else 1 end"))
             ->when($sort === 'lokasi', fn ($q) => $q->orderByRaw('room_id is null')->orderByRaw("(select cast(number as unsigned) from rooms where rooms.id = room_issues.room_id) $dir")->orderByRaw("(select number from rooms where rooms.id = room_issues.room_id) $dir")->orderBy('location', $dir))
             ->when($sort === 'kategori', fn ($q) => $q->orderByRaw('(select name from issue_categories where issue_categories.id = room_issues.category_id) is null')->orderByRaw("(select name from issue_categories where issue_categories.id = room_issues.category_id) $dir"))
@@ -71,14 +78,18 @@ class RoomIssueController extends Controller
             ->paginate(self::PER_PAGE)->withQueryString();
 
         if ($request->ajax()) {
-            // Ganti halaman / urutan tanpa memuat ulang: hanya tabel + paginasi.
-            return view('rooms.issues.partials.list', ['issues' => $issues, 'status' => $status, 'departmentId' => $departmentId, 'categoryId' => $categoryId, 'search' => $search, 'sort' => $sort, 'dir' => $dir]);
+            // Ganti filter / urutan / halaman tanpa memuat ulang: tabel + paginasi (html) dan jumlah per status untuk chip.
+            return response()->json([
+                'html' => view('rooms.issues.partials.list', ['issues' => $issues, 'status' => $status, 'departmentId' => $departmentId, 'categoryId' => $categoryId, 'search' => $search, 'sort' => $sort, 'dir' => $dir])->render(),
+                'counts' => $counts,
+            ]);
         }
 
         return view('rooms.issues.index', [
             'issues' => $issues,
             'sort' => $sort,
             'dir' => $dir,
+            'counts' => $counts,
             'status' => $status,
             'departmentId' => $departmentId,
             'categoryId' => $categoryId,
