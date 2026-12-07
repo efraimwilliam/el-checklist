@@ -605,6 +605,9 @@ class RoomIssueController extends Controller
             'claimed_by' => $claimed ? $issue->claimed_by : null, 'claimer_name' => $claimed ? $issue->claimer_name : null, 'claimed_at' => $claimed ? ($issue->claimed_at ?? now()) : null,
             'created_at' => $issue->created_at,
         ]);
+        if ($issue->source_ref) { // dari WhatsApp: kunci sama dengan hasil bacaan permintaan, supaya tarikan ulang tidak membuat kendalanya lagi
+            $guestRequest->forceFill(['source' => $issue->source, 'source_ref' => $issue->source_ref.'#0']);
+        }
 
         $title = $issue->placeTitle();
         DB::transaction(function () use ($guestRequest, $issue, $title, $kind) {

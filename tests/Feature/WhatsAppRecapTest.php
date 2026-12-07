@@ -571,3 +571,15 @@ it('pairs a Done reply that points at the album parent id (alias) with the capti
     expect(WhatsAppMessage::where('message_id', 'CAP1')->first())->kind->toBe('issue')->done_by->toBe('Aji')->guessed->toBeFalse();
     expect(RoomIssue::firstOrFail()->status)->toBe(RoomIssue::STATUS_DONE);
 });
+
+it('does not recreate a WhatsApp issue that was converted to a guest request', function () {
+    $recap = app(\App\Reports\WhatsAppRecap::class);
+    $recap->store('2026-11-29', aizenDay()['grup']);
+    $recap->process('2026-11-29');
+    $issue = RoomIssue::firstOrFail();
+    loggedIn(userWithRole(Role::Admin));
+    $this->post(route('kamar.issues.convert', $issue), ['kind' => GuestRequest::kinds()->active()->keys()->first()])->assertRedirect(route('permintaan.index'));
+
+    $recap->process('2026-11-29');
+    expect(RoomIssue::count())->toBe(0)->and(GuestRequest::where('source_ref', sha1('1203abc@g.us|C1').'#0')->count())->toBe(1);
+});

@@ -217,6 +217,9 @@ class WhatsAppRecap
             $common = ['room_id' => $read['room']->id, 'source' => 'whatsapp', 'priority' => $read['priority'], 'reporter_name' => mb_substr((string) self::who($task), 0, 120)];
             $note = mb_substr($task->body, 0, 500);
             if ($read['type'] === 'issue') {
+                if (GuestRequest::where('source_ref', 'like', $ref.'#%')->exists()) {
+                    continue; // sudah dipindah jadi permintaan oleh atasan
+                }
                 $issue = RoomIssue::firstWhere('source_ref', $ref) ?? $this->stamp(new RoomIssue, $task, $common + [
                     'source_ref' => $ref, 'category_id' => $read['category']?->id, 'description' => mb_substr($task->body, 0, 2000), 'status' => RoomIssue::STATUS_NEW,
                     'assigned_department_id' => $read['category']?->department_id, 'recurrence' => RoomIssue::nextRecurrence($read['room']->id, null, $read['category']?->id),

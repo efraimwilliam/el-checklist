@@ -78,7 +78,7 @@ class RoomIssuePolicy
      */
     public function convert(User $user, RoomIssue $issue): bool
     {
-        return ! $issue->isDone() && $issue->room_id !== null && $issue->source !== 'whatsapp'
+        return ! $issue->isDone() && $issue->room_id !== null
             && \Illuminate\Support\Facades\Gate::forUser($user)->allows('guest-requests')
             && ($user->role->overridesReview() || ($user->role === Role::Hod && $issue->isForUser($user)));
     }

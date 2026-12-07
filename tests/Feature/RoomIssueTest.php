@@ -774,7 +774,7 @@ it('only lets HR, Administrator or the department HOD move an open, non-WhatsApp
 
     // Dari grup WhatsApp, sudah selesai, atau bukan di kamar: tidak bisa dipindah (tombol pun tidak tampil).
     loggedIn(userWithRole(Role::Hr));
-    foreach ([$make(['source' => 'whatsapp', 'source_ref' => sha1('x')]), $make(['status' => 'selesai']), $make(['room_id' => null, 'location' => 'Lobby'])] as $blocked) {
+    foreach ([$make(['status' => 'selesai']), $make(['room_id' => null, 'location' => 'Lobby'])] as $blocked) {
         $this->post(route('kamar.issues.convert', $blocked), ['kind' => $kind])->assertForbidden();
         $this->get(route('kamar.issues.show', $blocked))->assertOk()->assertDontSee('Bukan kendala? Pindahkan');
     }
