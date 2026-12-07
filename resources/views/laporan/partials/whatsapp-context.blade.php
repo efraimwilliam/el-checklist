@@ -1,16 +1,17 @@
 {{-- Linimasa percakapan satu kamar dari grup WhatsApp (App\Reports\WhatsAppContext). $context = hasil forRoom, $room = nomor kamar, $focus = id pesan yang sedang dibuka (opsional). Isi pesan tak tepercaya: di-escape dulu, baru penanda @ angka diberi gaya. Gaya inline supaya tidak bergantung pada build CSS. --}}
 <?php
+    // [label chip, warna aksen, latar kartu, warna chip (latar + teks)]: Kendala / Permintaan / Balasan dibuat jelas terbaca.
     $chipFor = function ($m) {
-        if ($m->kind === 'issue') return [__('Kendala'), '#c9a24b'];
-        if ($m->kind === 'request') return [__('Permintaan'), '#c9a24b'];
+        if ($m->kind === 'issue') return [__('Kendala'), '#e11d48', '#fff1f2', ['#e11d48', '#ffffff']];
+        if ($m->kind === 'request') return [__('Permintaan'), '#d97706', '#fffbeb', ['#f59e0b', '#ffffff']];
 
         return match ($m->category) {
-            'checkout' => [__('Check-out'), '#38bdf8'],
-            'lost' => [__('Barang tertinggal'), '#a78bfa'],
-            'reply' => [__('Balasan'), '#cbd5e1'],
-            'info' => [__('Info'), '#94a3b8'],
-            'chronology' => [__('Chronology'), '#f472b6'],
-            default => [null, '#e2e8f0'],
+            'checkout' => [__('Check-out'), '#0284c7', '#f0f9ff', ['#0ea5e9', '#ffffff']],
+            'lost' => [__('Barang tertinggal'), '#7c3aed', '#f5f3ff', ['#8b5cf6', '#ffffff']],
+            'reply' => [__('Balasan'), '#059669', '#ecfdf5', ['#10b981', '#ffffff']],
+            'info' => [__('Info'), '#64748b', '#f8fafc', ['#94a3b8', '#ffffff']],
+            'chronology' => [__('Chronology'), '#db2777', '#fdf2f8', ['#ec4899', '#ffffff']],
+            default => [null, '#e2e8f0', '#ffffff', null],
         };
     };
     $byId = $context['messages']->keyBy('message_id');
@@ -23,7 +24,7 @@
     <ol style="list-style:none;margin:0;padding:0">
         @foreach ($context['messages'] as $m)
             <?php
-                [$chip, $color] = $chipFor($m);
+                [$chip, $color, $tint, $chipColors] = $chipFor($m);
                 $isFocus = ($focus ?? null) === $m->id;
                 $isReply = (bool) $m->reply_to;
                 $parent = $isReply ? $byId->get($m->reply_to) : null;
@@ -34,13 +35,13 @@
             @if ($newDay)
                 <li style="text-align:center;margin:{{ $loop->first ? '0' : '.9rem' }} 0 .5rem;font-size:11px;font-weight:600;letter-spacing:.06em;color:#94a3b8;text-transform:uppercase">{{ $m->sent_at->translatedFormat('l, d M') }}</li>
             @endif
-            <li style="display:flex;gap:.6rem;margin:.4rem 0 0 {{ $isReply ? '1.1rem' : '0' }};padding:.55rem .7rem;border-radius:.75rem;{{ $isFocus ? 'background:#faf6ea;border:1px solid #d9bf7a' : 'background:#fff;border:1px solid #e8e2d4' }}">
-                <span style="flex:none;width:3px;border-radius:3px;background:{{ $color }}"></span>
+            <li style="display:flex;gap:.6rem;margin:.4rem 0 0 {{ $isReply ? '1.1rem' : '0' }};padding:.55rem .7rem;border-radius:.75rem;{{ $isFocus ? 'background:#faf6ea;border:1px solid #d9bf7a' : 'background:'.$tint.';border:1px solid #e8e2d4' }}">
+                <span style="flex:none;width:5px;border-radius:5px;background:{{ $color }}"></span>
                 <div style="flex:1;min-width:0">
                     <div style="display:flex;align-items:baseline;justify-content:space-between;gap:.5rem">
                         <span style="min-width:0;font-size:13px">
                             <strong style="color:#1e293b">{{ $m->sender ?? '—' }}</strong>
-                            @if ($chip)<span style="margin-left:.35rem;display:inline-block;white-space:nowrap;border-radius:999px;background:#f1f5f9;padding:1px 8px;font-size:11px;font-weight:600;color:#475569">{{ $chip }}</span>@endif
+                            @if ($chip)<span style="margin-left:.35rem;display:inline-block;white-space:nowrap;border-radius:999px;background:{{ $chipColors[0] ?? '#f1f5f9' }};padding:2px 9px;font-size:11px;font-weight:700;color:{{ $chipColors[1] ?? '#475569' }}">{{ $chip }}</span>@endif
                             @if ($isFocus)<span style="margin-left:.25rem;display:inline-block;white-space:nowrap;border-radius:999px;background:#c9a24b;padding:1px 8px;font-size:11px;font-weight:600;color:#fff">{{ __('Pesan ini') }}</span>@endif
                         </span>
                         <span style="flex:none;font-size:12px;color:#94a3b8">{{ $m->sent_at->format('H:i') }}</span>
