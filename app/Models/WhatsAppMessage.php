@@ -13,7 +13,7 @@ class WhatsAppMessage extends Model
 
     protected function casts(): array
     {
-        return ['date' => 'date', 'sent_at' => 'datetime', 'claimed_at' => 'datetime', 'done_at' => 'datetime', 'guessed' => 'boolean', 'needs_review' => 'boolean', 'dismissed_at' => 'datetime'];
+        return ['aliases' => 'array', 'date' => 'date', 'sent_at' => 'datetime', 'claimed_at' => 'datetime', 'done_at' => 'datetime', 'guessed' => 'boolean', 'needs_review' => 'boolean', 'dismissed_at' => 'datetime'];
     }
 
     public function review(): \Illuminate\Database\Eloquent\Relations\HasOne

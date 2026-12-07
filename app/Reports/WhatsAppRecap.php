@@ -89,6 +89,7 @@ class WhatsAppRecap
                     'group_label' => is_string($group['label'] ?? null) ? mb_substr($group['label'], 0, 120) : null,
                     'message_id' => mb_substr($id, 0, 100),
                     'reply_to' => $text('q', 100),
+                    'aliases' => is_array($message['a'] ?? null) ? json_encode(array_values(array_unique(array_filter(array_map(fn ($a) => is_string($a) && $a !== '' ? mb_substr($a, 0, 100) : null, $message['a']))))) : null,
                     'date' => $date,
                     'sent_at' => Carbon::createFromTimestamp((int) $message['t'], config('app.timezone')),
                     'sender' => $text('n', 120),
@@ -114,7 +115,7 @@ class WhatsAppRecap
             \App\Models\WhatsAppPhoto::upsert($chunk, ['group_id', 'remote_id'], ['updated_at']); // baris yang sudah ada tidak di-reset
         }
         foreach (array_chunk($rows, 500) as $chunk) {
-            WhatsAppMessage::upsert($chunk, ['group_id', 'message_id'], ['group_label', 'reply_to', 'date', 'sent_at', 'sender', 'body', 'media', 'updated_at']);
+            WhatsAppMessage::upsert($chunk, ['group_id', 'message_id'], ['group_label', 'reply_to', 'aliases', 'date', 'sent_at', 'sender', 'body', 'media', 'updated_at']);
         }
 
         return count($rows);
@@ -150,7 +151,7 @@ class WhatsAppRecap
 
         $acted = [];
         $tasks = $messages->whereNotNull('kind');
-        $byId = $tasks->keyBy(fn ($m) => $m->group_id.'|'.$m->message_id);
+        $byId = $this->taskLookup($messages, $tasks);
         foreach ($messages->whereNull('kind') as $reply) {
             if (str_starts_with($reply->body, '[Reaction:')) {
                 continue;
@@ -161,7 +162,7 @@ class WhatsAppRecap
                 continue;
             }
             $acted[$reply->id] = true;
-            if ($reply->reply_to && ($task = $byId->get($reply->group_id.'|'.$reply->reply_to))) {
+            if ($reply->reply_to && ($task = $byId->get($reply->group_id.'|'.$reply->reply_to))) { // id pesan atau alias (induk album)
                 $this->apply(collect([$task]), $reply, $action, false);
             } elseif ($found[1] !== []) {
                 $open = $tasks->filter(fn ($t) => in_array($t->room, $found[1], true) && $t->sent_at->lte($reply->sent_at)
@@ -178,6 +179,23 @@ class WhatsAppRecap
         $this->sync($tasks, $reads, $date);
         $this->syncOthers($messages->whereIn('category', ['lost', 'chronology']), $reads, $date);
         $this->markPhotos($messages, $tasks, $date);
+    }
+
+    /** Tugas menurut "grup|id" pesannya DAN "grup|alias": balasan pada album foto merujuk ID induk album, yang dibawa pesan album (kolom `a` Aizen). */
+    private function taskLookup(Collection $messages, Collection $tasks): Collection
+    {
+        $lookup = $tasks->keyBy(fn ($m) => $m->group_id.'|'.$m->message_id);
+        foreach ($messages as $m) {
+            foreach ($m->aliases ?? [] as $alias) {
+                // Tugas itu sendiri, atau saudara albumnya yang berbagi alias dengan sebuah tugas.
+                $owner = $tasks->first(fn ($t) => $t->group_id === $m->group_id && in_array($alias, $t->aliases ?? [], true));
+                if ($owner && ! $lookup->has($m->group_id.'|'.$alias)) {
+                    $lookup->put($m->group_id.'|'.$alias, $owner);
+                }
+            }
+        }
+
+        return $lookup;
     }
 
     /**
@@ -228,7 +246,7 @@ class WhatsAppRecap
             return;
         }
         $byKey = $messages->keyBy(fn ($m) => $m->group_id.'|'.$m->message_id);
-        $taskKeys = $tasks->keyBy(fn ($m) => $m->group_id.'|'.$m->message_id);
+        $taskKeys = $this->taskLookup($messages, $tasks);
         foreach (\App\Models\WhatsAppPhoto::whereDate('date', $date)->whereIn('status', ['new', 'ignored', 'pending'])->get() as $photo) {
             $message = $byKey->get($photo->group_id.'|'.$photo->message_id);
             $target = null;

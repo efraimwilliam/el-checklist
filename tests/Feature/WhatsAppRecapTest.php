@@ -556,3 +556,18 @@ it('downloads short task-related WhatsApp videos only, validates them as MP4 and
     $this->get(route('kamar.issues.show', $issue))->assertOk()->assertSee('<video', false)->assertSee('Video laporan dari grup WhatsApp');
     $this->get(route('kamar.issues.photo', [$issue, $videoPhoto]))->assertOk()->assertHeader('Content-Type', 'video/mp4');
 });
+
+it('pairs a Done reply that points at the album parent id (alias) with the captioned kendala', function () {
+    Room::create(['number' => '3158', 'sort' => 9]);
+    IssueCategory::firstOrCreate(['name' => 'Lainnya'], ['sort' => 99]);
+    $at = fn (string $t) => Carbon::parse("2026-12-03 $t", 'Asia/Makassar')->timestamp;
+    app(\App\Reports\WhatsAppRecap::class)->store('2026-12-03', [['id' => 'g@g.us', 'label' => 'RD', 'messages' => [
+        ['t' => $at('09:28:00'), 'n' => 'Pris', 'i' => 'IMG1', 'm' => '[image received]', 'a' => ['PARENT1']],
+        ['t' => $at('09:28:10'), 'n' => 'Pris', 'i' => 'CAP1', 'm' => '3158 segera follow up wall moldy dekat tanggal', 'a' => ['PARENT1']],
+        ['t' => $at('10:11:00'), 'n' => 'Aji', 'i' => 'RPL1', 'q' => 'PARENT1', 'm' => 'Done'],
+    ]]]);
+    app(\App\Reports\WhatsAppRecap::class)->process('2026-12-03');
+
+    expect(WhatsAppMessage::where('message_id', 'CAP1')->first())->kind->toBe('issue')->done_by->toBe('Aji')->guessed->toBeFalse();
+    expect(RoomIssue::firstOrFail()->status)->toBe(RoomIssue::STATUS_DONE);
+});
