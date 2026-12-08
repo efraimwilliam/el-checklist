@@ -797,3 +797,73 @@ it('has every action in the side panel: take, status form with photos, release, 
     $done = $make(['status' => 'selesai', 'completed_at' => now()]);
     $this->get(route('kamar.issues.panel', $done))->assertOk()->assertSee(route('kamar.issues.reopen', $done), false);
 });
+
+it('lets HR change the category from the side panel, logs it, and keeps the department', function () {
+    $hr = userWithRole(Role::Hr);
+    $dept = Department::factory()->create(['name' => 'Dept Kategori']);
+    $room = Room::create(['number' => '9310', 'floor' => 9, 'is_active' => true]);
+    $old = IssueCategory::create(['name' => 'Kat Lama X', 'sort' => 901]);
+    $new = IssueCategory::create(['name' => 'Kat Baru X', 'sort' => 902]);
+    $issue = RoomIssue::forceCreate(['room_id' => $room->id, 'category_id' => $old->id, 'assigned_department_id' => $dept->id, 'source' => 'staff', 'description' => 'Ganti kategori', 'priority' => 'biasa', 'status' => 'baru', 'reported_by' => $hr->id]);
+
+    loggedIn($hr);
+    $this->get(route('kamar.issues.panel', $issue))->assertOk()->assertSee('Kat Baru X')->assertSee(route('kamar.issues.category', $issue), false);
+    $this->from(route('kamar.issues.show', $issue))->patch(route('kamar.issues.category', $issue), ['category_id' => $new->id])->assertRedirect();
+
+    $issue->refresh();
+    expect($issue->category_id)->toBe($new->id)->and($issue->assigned_department_id)->toBe($dept->id)
+        ->and($issue->updates()->where('kind', 'catatan')->where('body', 'like', '%Kat Lama X ke Kat Baru X%')->exists())->toBeTrue();
+});
+
+it('refuses category changes from Staff and on done issues', function () {
+    $staff = userWithRole(Role::Staff);
+    $room = Room::create(['number' => '9311', 'floor' => 9, 'is_active' => true]);
+    $cat = IssueCategory::create(['name' => 'Kat Tolak X', 'sort' => 903]);
+    $open = RoomIssue::forceCreate(['room_id' => $room->id, 'category_id' => $cat->id, 'source' => 'staff', 'description' => 'Tolak', 'priority' => 'biasa', 'status' => 'baru', 'reported_by' => $staff->id]);
+    $done = RoomIssue::forceCreate(['room_id' => $room->id, 'category_id' => $cat->id, 'source' => 'staff', 'description' => 'Selesai', 'priority' => 'biasa', 'status' => 'selesai', 'reported_by' => $staff->id]);
+
+    loggedIn($staff);
+    $this->patch(route('kamar.issues.category', $open), ['category_id' => $cat->id])->assertForbidden();
+    $this->post('/logout');
+    loggedIn(userWithRole(Role::Hr));
+    $this->patch(route('kamar.issues.category', $done), ['category_id' => $cat->id])->assertForbidden();
+});
+
+it('returns to the same list page, sort and filter after deleting an issue from the list', function () {
+    $admin = userWithRole(Role::Admin);
+    $room = Room::create(['number' => '9320', 'floor' => 9, 'is_active' => true]);
+    $issue = RoomIssue::forceCreate(['room_id' => $room->id, 'source' => 'staff', 'description' => 'Hapus dari daftar', 'priority' => 'biasa', 'status' => 'baru', 'reported_by' => $admin->id]);
+
+    loggedIn($admin);
+    $list = route('kamar.issues.index').'?page=3&urut=lokasi&arah=asc';
+    $this->withHeaders(['Referer' => $list])->delete(route('kamar.issues.destroy', $issue))
+        ->assertRedirect(route('kamar.issues.index').'?page=3&urut=lokasi&arah=asc');
+    expect(RoomIssue::find($issue->id))->toBeNull();
+
+    $other = RoomIssue::forceCreate(['room_id' => $room->id, 'source' => 'staff', 'description' => 'Dari halaman lain', 'priority' => 'biasa', 'status' => 'baru', 'reported_by' => $admin->id]);
+    $this->withHeaders(['Referer' => route('kamar.issues.show', $other)])->delete(route('kamar.issues.destroy', $other))
+        ->assertRedirect(route('kamar.issues.index'));
+});
+
+it('finishes or deletes many issues at once, skipping the ones the user may not touch', function () {
+    $hr = userWithRole(Role::Hr);
+    $room = Room::create(['number' => '9330', 'floor' => 9, 'is_active' => true]);
+    $make = fn (array $x = []) => RoomIssue::forceCreate(array_merge(['room_id' => $room->id, 'source' => 'staff', 'description' => 'Massal', 'priority' => 'biasa', 'status' => 'baru', 'reported_by' => $hr->id], $x));
+    $a = $make();
+    $b = $make();
+    $done = $make(['status' => 'selesai', 'completed_at' => now()]);
+
+    loggedIn($hr);
+    $this->post(route('kamar.issues.bulk', 'selesai'), ['ids' => [$a->id, $b->id, $done->id]])->assertRedirect();
+    expect($a->fresh()->isDone())->toBeTrue()->and($b->fresh()->isDone())->toBeTrue();
+
+    // Hapus hanya Administrator: HR dilewati.
+    $this->post(route('kamar.issues.bulk', 'hapus'), ['ids' => [$a->id]])->assertRedirect();
+    expect(RoomIssue::find($a->id))->not->toBeNull();
+
+    $admin = userWithRole(Role::Admin);
+    $this->post('/logout');
+    loggedIn($admin);
+    $this->post(route('kamar.issues.bulk', 'hapus'), ['ids' => [$a->id, $b->id]])->assertRedirect();
+    expect(RoomIssue::whereIn('id', [$a->id, $b->id])->count())->toBe(0);
+});

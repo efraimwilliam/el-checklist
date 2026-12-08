@@ -22,6 +22,9 @@
         <table class="it-table min-w-full text-sm">
             <thead class="bg-gold-50 text-left text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">
                 <tr>
+                    @if ($me->role !== \App\Enums\Role::Staff)
+                        <th class="{{ $th }} w-10"><input type="checkbox" data-issue-all aria-label="{{ __('Pilih semua di halaman ini') }}" class="h-4 w-4 accent-gold-600"></th>
+                    @endif
                     @foreach ($columns as [$key, $label, $cls])
                         <th class="{{ $th }} {{ $cls }}" @if ($key) aria-sort="{{ $sort === $key ? ($dir === 'asc' ? 'ascending' : 'descending') : 'none' }}" @endif>
                             @if ($key)
@@ -42,6 +45,9 @@
                         $claimer = $issue->claimer?->name() ?? $issue->claimer_name;
                     @endphp
                     <tr class="cursor-pointer align-top hover:bg-amber-50/50 {{ $forMe ? 'it-forme bg-rose-50/40' : '' }}" data-issue-row="{{ route('kamar.issues.panel', $issue) }}" data-href="{{ route('kamar.issues.show', $issue) }}">
+                        @if ($me->role !== \App\Enums\Role::Staff)
+                            <td class="{{ $th }}"><input type="checkbox" name="ids[]" value="{{ $issue->id }}" form="bulk-form" data-issue-pick aria-label="{{ __('Pilih kendala') }} #{{ $issue->id }}" class="h-4 w-4 accent-gold-600"></td>
+                        @endif
                         <td class="{{ $th }} it-loc">
                             <a href="{{ route('kamar.issues.show', $issue) }}" class="whitespace-nowrap text-base font-semibold text-slate-900 hover:underline">{{ $issue->placeTitle() }}</a>
                             @if ($issue->room?->floor)<span class="block text-xs text-slate-500">{{ __('Lantai') }} {{ $issue->room->floor }}</span>@endif

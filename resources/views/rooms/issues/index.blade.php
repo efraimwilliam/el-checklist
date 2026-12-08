@@ -104,6 +104,20 @@
             .kf-sortsel { box-sizing: border-box; flex: 1 1 100%; width: 100%; }
         }
     </style>
+    @if (auth()->user()->role !== \App\Enums\Role::Staff)
+        {{-- Pilih banyak kendala di daftar: formulir ini tidak ikut diganti saat daftar dimuat ulang (checkbox memakai form="bulk-form"). --}}
+        <form id="bulk-form" method="POST" class="hidden" aria-hidden="true">@csrf</form>
+        <div data-bulk-bar hidden class="card mb-3 flex flex-wrap items-center justify-between gap-3 border-gold-500/40 bg-gold-50 px-4 py-3">
+            <p class="text-sm font-semibold text-slate-800"><span data-bulk-count>0</span> {{ __('kendala dipilih') }}</p>
+            <div class="flex flex-wrap items-center gap-2">
+                <button type="submit" form="bulk-form" formaction="{{ route('kamar.issues.bulk', 'selesai') }}" class="btn-primary btn-sm" data-confirm-button="{{ __('Tandai kendala yang dipilih sebagai Done? Nama Anda tercatat sebagai penyelesai. Yang tidak punya hak dilewati.') }}">{{ __('Selesaikan') }}</button>
+                @if (auth()->user()->role === \App\Enums\Role::Admin)
+                    <button type="submit" form="bulk-form" formaction="{{ route('kamar.issues.bulk', 'hapus') }}" class="btn-secondary btn-sm !text-rose-700" data-confirm-button="{{ __('Hapus kendala yang dipilih beserta semua catatan dan fotonya? Tidak bisa dibatalkan, dan tercatat di Log aplikasi.') }}">{{ __('Hapus') }}</button>
+                @endif
+                <button type="button" class="btn-ghost btn-sm" data-bulk-clear>{{ __('Batal pilih') }}</button>
+            </div>
+        </div>
+    @endif
     <section class="card mb-6 overflow-hidden" data-issue-list>
         @include('rooms.issues.partials.list')
     </section>
@@ -460,6 +474,7 @@
             };
             // Delegasi: baris yang diganti lewat fetch (urut / halaman) tetap bisa diketuk.
             document.addEventListener('click', (e) => {
+                if (e.target.closest('input, label')) return; // centang di baris tidak membuka panel
                 const row = e.target.closest('[data-issue-row]');
                 if (!row || e.button !== 0) return;
                 if (e.metaKey || e.ctrlKey || e.shiftKey) { // tab baru seperti biasa (di luar tautan: buka halaman penuhnya)
@@ -471,6 +486,30 @@
             });
             back.addEventListener('click', close);
             document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) close(); });
+        })();
+
+        // Pilih banyak kendala: centang di baris, "pilih semua" di halaman ini, dan bilah tindakan. Daftar yang dimuat ulang menghapus pilihan.
+        (() => {
+            const bar = document.querySelector('[data-bulk-bar]');
+            if (!bar) return;
+            const count = () => {
+                const picks = [...document.querySelectorAll('[data-issue-pick]')];
+                const n = picks.filter((p) => p.checked).length;
+                bar.querySelector('[data-bulk-count]').textContent = n;
+                bar.hidden = n === 0;
+                const all = document.querySelector('[data-issue-all]');
+                if (all) { all.checked = picks.length > 0 && n === picks.length; all.indeterminate = n > 0 && n < picks.length; }
+            };
+            document.addEventListener('change', (e) => {
+                if (e.target.matches('[data-issue-all]')) document.querySelectorAll('[data-issue-pick]').forEach((p) => { p.checked = e.target.checked; });
+                if (e.target.matches('[data-issue-all], [data-issue-pick]')) count();
+            });
+            bar.querySelector('[data-bulk-clear]').addEventListener('click', () => {
+                document.querySelectorAll('[data-issue-pick], [data-issue-all]').forEach((p) => { p.checked = false; p.indeterminate = false; });
+                count();
+            });
+            // Daftar dimuat ulang (halaman / urut / filter): pilihan ikut hilang, jadi bilah disembunyikan lagi.
+            new MutationObserver(count).observe(document.querySelector('[data-issue-list]'), { childList: true });
         })();
     </script>
 </x-app-layout>

@@ -83,6 +83,12 @@ class RoomIssuePolicy
             && ($user->role->overridesReview() || ($user->role === Role::Hod && $issue->isForUser($user)));
     }
 
+    /** Ubah kategori kendala yang belum selesai: HR / Administrator, atau HOD departemen tujuannya (sama dengan Pindah ke Permintaan). */
+    public function changeCategory(User $user, RoomIssue $issue): bool
+    {
+        return ! $issue->isDone() && ($user->role->overridesReview() || ($user->role === Role::Hod && $issue->isForUser($user)));
+    }
+
     public function reopen(User $user, RoomIssue $issue): bool
     {
         return $issue->isDone() && $user->role->overridesReview();

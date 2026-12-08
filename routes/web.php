@@ -123,7 +123,9 @@ Route::middleware(['auth', EnsureActiveSession::class, VerifySsoSession::class])
     Route::post('/kamar/kendala/{issue}/status', [RoomIssueController::class, 'progress'])->name('kamar.issues.update');
     Route::post('/kamar/kendala/{issue}/ambil', [RoomIssueController::class, 'claim'])->name('kamar.issues.claim');
     Route::post('/kamar/kendala/{issue}/lepas', [RoomIssueController::class, 'release'])->name('kamar.issues.release');
+    Route::patch('/kamar/kendala/{issue}/kategori', [RoomIssueController::class, 'changeCategory'])->whereNumber('issue')->name('kamar.issues.category');
     Route::post('/kamar/kendala/{issue}/buka-lagi', [RoomIssueController::class, 'reopen'])->name('kamar.issues.reopen');
+    Route::post('/kamar/kendala/massal/{aksi}', [RoomIssueController::class, 'bulk'])->whereIn('aksi', ['selesai', 'hapus'])->name('kamar.issues.bulk');
     Route::delete('/kamar/kendala/{issue}', [RoomIssueController::class, 'destroy'])->whereNumber('issue')->name('kamar.issues.destroy');
     Route::get('/laporan', [ReportController::class, 'index'])->name('laporan.index');
     Route::get('/kamar/kendala/{issue}/panel', [RoomIssueController::class, 'panel'])->whereNumber('issue')->name('kamar.issues.panel');

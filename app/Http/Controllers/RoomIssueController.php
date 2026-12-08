@@ -328,7 +328,7 @@ class RoomIssueController extends Controller
         Gate::authorize('view', $issue);
         $issue->load(['room', 'category', 'department', 'claimer.employee', 'completer.employee', 'reporter.employee', 'updates.user.employee', 'updates.photos']);
 
-        return view('rooms.issues.panel', ['issue' => $issue, 'waContext' => $this->waContext($issue)] + ChatThread::shareTargets(request()->user()));
+        return view('rooms.issues.panel', ['issue' => $issue, 'waContext' => $this->waContext($issue), 'categories' => IssueCategory::where('is_active', true)->orderBy('sort')->orderBy('name')->get()] + ChatThread::shareTargets(request()->user()));
     }
 
     /**
@@ -575,7 +575,14 @@ class RoomIssueController extends Controller
         Gate::authorize('delete', $issue);
         $title = $this->purge($issue);
 
-        return redirect()->route('kamar.issues.index')->with('status', __('Kendala #:id (:place) dihapus.', ['id' => $issue->id, 'place' => $title]));
+        // Kembali ke daftar yang sama (halaman, urutan, filter) bila dihapus dari daftar; dari halaman lain, ke daftar biasa.
+        $from = parse_url((string) $request->header('Referer'));
+        $back = route('kamar.issues.index');
+        if (($from['host'] ?? null) === $request->getHost() && ($from['path'] ?? null) === parse_url($back, PHP_URL_PATH)) {
+            $back = $back.(isset($from['query']) ? '?'.$from['query'] : '');
+        }
+
+        return redirect()->to($back)->with('status', __('Kendala #:id (:place) dihapus.', ['id' => $issue->id, 'place' => $title]));
     }
 
     /**
@@ -653,6 +660,56 @@ class RoomIssueController extends Controller
         }
 
         return $title;
+    }
+
+    /**
+     * Selesaikan (Done) atau hapus banyak kendala sekaligus dari daftar. Hak dicek per kendala (finish / delete); yang tidak boleh atau
+     * sudah selesai dilewati dan dihitung. Kembali ke daftar yang sama (halaman, urutan, filter) lewat back().
+     */
+    public function bulk(Request $request, string $aksi): RedirectResponse
+    {
+        $ids = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:200'], 'ids.*' => ['integer']], ['ids.required' => __('Pilih kendalanya dulu.'), 'ids.min' => __('Pilih kendalanya dulu.'), 'ids.max' => __('Maksimal 200 kendala sekali pilih.')])['ids'];
+        $done = 0;
+        $skipped = 0;
+        foreach (RoomIssue::whereIn('id', $ids)->get() as $issue) {
+            if ($aksi === 'hapus' ? Gate::allows('delete', $issue) : Gate::allows('finish', $issue)) {
+                if ($aksi === 'hapus') {
+                    $this->purge($issue);
+                } else {
+                    DB::transaction(function () use ($request, $issue) {
+                        $this->log($request, $issue, __('Ditandai selesai oleh :name.', ['name' => $request->user()->name()]), 'selesai');
+                        $issue->update(['status' => RoomIssue::STATUS_DONE, 'completed_at' => now(), 'completed_by' => $request->user()->id]);
+                    });
+                }
+                $done++;
+            } else {
+                $skipped++;
+            }
+        }
+
+        $text = $aksi === 'hapus' ? __(':n kendala dihapus.', ['n' => $done]) : __(':n kendala ditandai Done.', ['n' => $done]);
+
+        return back()->with('status', $skipped ? $text.' '.__(':n dilewati (tidak punya hak atau sudah selesai).', ['n' => $skipped]) : $text);
+    }
+
+    /** Ubah kategori kendala yang sudah dicatat (dari panel samping). Departemen penanggung jawab tidak ikut berpindah; tercatat di riwayat. */
+    public function changeCategory(Request $request, RoomIssue $issue): RedirectResponse
+    {
+        Gate::authorize('changeCategory', $issue);
+        $data = $request->validate([
+            'category_id' => ['required', 'integer', Rule::exists('issue_categories', 'id')->where('is_active', true)],
+        ], ['category_id.required' => __('Pilih kategorinya.'), 'category_id.exists' => __('Pilih kategorinya.')]);
+
+        $old = $issue->category?->name ?? __('Tanpa kategori');
+        $new = IssueCategory::find($data['category_id']);
+        if ($new && $new->id !== $issue->category_id) {
+            DB::transaction(function () use ($request, $issue, $new, $old) {
+                $issue->update(['category_id' => $new->id]);
+                $this->log($request, $issue, __('Kategori diubah dari :old ke :new.', ['old' => $old, 'new' => $new->name]), 'catatan');
+            });
+        }
+
+        return back()->with('status', __('Kategori kendala diubah.'));
     }
 
     public function reopen(Request $request, RoomIssue $issue): RedirectResponse
