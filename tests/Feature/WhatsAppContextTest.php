@@ -67,7 +67,7 @@ it('serves the issue side panel with summary and the group conversation, and ref
     $issue = RoomIssue::firstOrFail();
     loggedIn(userWithRole(Role::Hr));
     $this->get(route('kamar.issues.panel', $issue))->assertOk()
-        ->assertSee('Kamar 2217')->assertSee('Percakapan di grup tentang kamar 2217')->assertSee('2217 co *skma cek 1 kunci dkmr');
+        ->assertSee('Kamar 2217')->assertSee('Percakapan di grup tentang kamar 2217')->assertSee('Balasan ke kendala')->assertSee('membalas FO:')->assertSee('2217 co *skma cek 1 kunci dkmr');
 });
 
 it('refuses the issue side panel to a user who cannot see the issue', function () {

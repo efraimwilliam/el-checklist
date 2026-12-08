@@ -28,6 +28,10 @@
                 $isFocus = ($focus ?? null) === $m->id;
                 $isReply = (bool) $m->reply_to;
                 $parent = $isReply ? $byId->get($m->reply_to) : null;
+                // Hanya balasan ke pesan tugas (kendala / permintaan) yang disorot; balasan lain dibuat netral supaya mudah membedakan siapa membalas uraian kendala.
+                $toTask = $parent && in_array($parent->kind, ['issue', 'request'], true);
+                if ($isReply && ! $toTask) { [$chip, $color, $tint, $chipColors] = [null, '#cbd5e1', '#ffffff', null]; }
+                if ($toTask) { [$color, $tint] = $parent->kind === 'issue' ? ['#be123c', '#ffe4e6'] : ['#b45309', '#fef3c7']; $chip = $parent->kind === 'issue' ? __('Balasan ke kendala') : __('Balasan ke permintaan'); $chipColors = [$color, '#ffffff']; }
                 $date = $m->sent_at->toDateString();
                 $newDay = $date !== $day;
                 $day = $date;
@@ -35,7 +39,7 @@
             @if ($newDay)
                 <li style="text-align:center;margin:{{ $loop->first ? '0' : '.9rem' }} 0 .5rem;font-size:11px;font-weight:600;letter-spacing:.06em;color:#94a3b8;text-transform:uppercase">{{ $m->sent_at->translatedFormat('l, d M') }}</li>
             @endif
-            <li style="display:flex;gap:.6rem;margin:.4rem 0 0 {{ $isReply ? '1.1rem' : '0' }};padding:.55rem .7rem;border-radius:.75rem;{{ $isFocus ? 'background:#faf6ea;border:1px solid #d9bf7a' : 'background:'.$tint.';border:1px solid #e8e2d4' }}">
+            <li style="display:flex;gap:.6rem;margin:.4rem 0 0 {{ $isReply ? '1.1rem' : '0' }};padding:.55rem .7rem;border-radius:.75rem;{{ $isFocus ? 'background:#faf6ea;border:1px solid #d9bf7a' : 'background:'.$tint.';border:1px solid '.($toTask ? $color : '#e8e2d4').($toTask ? ';box-shadow:0 1px 0 rgba(0,0,0,.04)' : '') }}">
                 <span style="flex:none;width:5px;border-radius:5px;background:{{ $color }}"></span>
                 <div style="flex:1;min-width:0">
                     <div style="display:flex;align-items:baseline;justify-content:space-between;gap:.5rem">
@@ -46,7 +50,11 @@
                         </span>
                         <span style="flex:none;font-size:12px;color:#94a3b8">{{ $m->sent_at->format('H:i') }}</span>
                     </div>
-                    @if ($isReply)<p style="margin:.1rem 0 0;font-size:11px;color:#94a3b8">↳ {{ __('membalas') }} {{ $parent?->sender ?? __('pesan lain') }}</p>@endif
+                    @if ($toTask)
+                        <p style="margin:.35rem 0 0;padding:.3rem .55rem;border-left:3px solid {{ $color }};border-radius:.35rem;background:rgba(255,255,255,.75);font-size:12px;color:#475569;overflow-wrap:anywhere"><strong style="color:{{ $color }}">↳ {{ __('membalas') }} {{ $parent->sender ?? '—' }}:</strong> {{ \Illuminate\Support\Str::limit($parent->body, 110) }}</p>
+                    @elseif ($isReply)
+                        <p style="margin:.1rem 0 0;font-size:11px;color:#94a3b8">↳ {{ __('membalas') }} {{ $parent?->sender ?? __('pesan lain') }}</p>
+                    @endif
                     @unless (\App\Reports\WhatsAppClassifier::isPlaceholder($m->body))
                         <p style="margin:.25rem 0 0;white-space:pre-line;overflow-wrap:anywhere;font-size:14px;color:#0f172a">{!! $body($m->body) !!}</p>
                     @endunless
