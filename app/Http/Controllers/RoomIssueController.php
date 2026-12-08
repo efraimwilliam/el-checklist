@@ -328,7 +328,7 @@ class RoomIssueController extends Controller
         Gate::authorize('view', $issue);
         $issue->load(['room', 'category', 'department', 'claimer.employee', 'completer.employee', 'reporter.employee', 'updates.user.employee', 'updates.photos']);
 
-        return view('rooms.issues.panel', ['issue' => $issue, 'waContext' => $this->waContext($issue)]);
+        return view('rooms.issues.panel', ['issue' => $issue, 'waContext' => $this->waContext($issue)] + ChatThread::shareTargets(request()->user()));
     }
 
     /**

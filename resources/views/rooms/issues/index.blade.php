@@ -452,8 +452,11 @@
                 panel.scrollTop = 0;
                 fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
                     .then((r) => (r.ok ? r.text() : Promise.reject()))
-                    .then((html) => { body.innerHTML = html; body.querySelector('[data-issue-close]')?.addEventListener('click', close); })
-                    .catch(() => { body.innerHTML = '<p style="padding:1.5rem;font-size:14px;color:#64748b">{{ __('Detail tidak bisa dimuat. Buka halaman penuhnya.') }}</p>'; });
+                    .then((html) => { body.innerHTML = html;
+                        // innerHTML tidak menjalankan <script>: formulir foto dan dialog obrolan di panel perlu dihidupkan lagi.
+                        body.querySelectorAll('script').forEach((old) => { const s = document.createElement('script'); s.textContent = old.textContent; old.replaceWith(s); });
+                        body.querySelector('[data-issue-close]')?.addEventListener('click', close); })
+                    .catch(() => { body.innerHTML = '<p style="padding:1.5rem;font-size:14px;color:#64748b">{{ __('Detail tidak bisa dimuat. Muat ulang halaman.') }}</p>'; });
             };
             // Delegasi: baris yang diganti lewat fetch (urut / halaman) tetap bisa diketuk.
             document.addEventListener('click', (e) => {

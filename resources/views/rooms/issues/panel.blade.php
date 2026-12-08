@@ -15,8 +15,32 @@
     $history = $issue->updates->reject(fn ($u) => $u->kind === 'foto_wa');
     $small = 'font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#94a3b8;margin:1.4rem 0 .5rem';
 ?>
-<div style="position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.8rem 1.1rem;background:#fff;border-bottom:1px solid #eee7d6">
-    <a href="{{ route('kamar.issues.show', $issue) }}" class="btn-primary btn-sm">{{ __('Buka halaman penuh') }} →</a>
+<?php $iconButton = 'inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:border-slate-300 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-500'; ?>
+<div style="position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.7rem 1.1rem;background:#fff;border-bottom:1px solid #eee7d6">
+    <div class="flex items-center gap-2">
+        @can('chat')
+            <button type="button" data-share-open class="{{ $iconButton }}" title="{{ __('Kirim ke obrolan') }}" aria-label="{{ __('Kirim ke obrolan') }}">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 016.5 3h11A2.5 2.5 0 0120 5.5v8a2.5 2.5 0 01-2.5 2.5H10l-4.5 4v-4A1.5 1.5 0 014 14.5v-9z" stroke-linejoin="round"/><path d="M8 8h8M8 11.5h5" stroke-linecap="round"/></svg>
+            </button>
+        @endcan
+        <a href="{{ route('kamar.issues.chronology', $issue) }}" class="{{ $iconButton }}" title="{{ __('Cetak riwayat') }}" aria-label="{{ __('Cetak riwayat') }}">
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 9V3h10v6M7 17H5a2 2 0 01-2-2v-4a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2h-2M7 14h10v7H7z" stroke-linejoin="round"/></svg>
+        </a>
+        @can('chronology-reports')
+            <a href="{{ route('chronology.create', ['kendala' => $issue->id]) }}" class="{{ $iconButton }}" title="{{ __('Buat Chronology Report') }}" aria-label="{{ __('Buat Chronology Report') }}">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 3H6a2 2 0 00-2 2v14a2 2 0 002 2h12a2 2 0 002-2V9l-6-6z" stroke-linejoin="round"/><path d="M14 3v6h6M8 13h8M8 17h5" stroke-linecap="round"/></svg>
+            </a>
+        @endcan
+        @can('delete', $issue)
+            <form method="POST" action="{{ route('kamar.issues.destroy', $issue) }}" data-confirm="{{ __('Hapus kendala #:id (:place)? Semua catatan pekerjaan dan fotonya ikut terhapus. Penghapusan tercatat di Log aplikasi dan tidak bisa dibatalkan.', ['id' => $issue->id, 'place' => $issue->placeTitle()]) }}">
+                @csrf
+                @method('DELETE')
+                <button class="{{ $iconButton }} hover:!border-rose-200 hover:!bg-rose-50 hover:!text-rose-700" title="{{ __('Hapus kendala') }}" aria-label="{{ __('Hapus kendala') }}">
+                    <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+            </form>
+        @endcan
+    </div>
     <button type="button" data-issue-close aria-label="{{ __('Tutup') }}" style="font-size:22px;line-height:1;color:#64748b;padding:.1rem .5rem">×</button>
 </div>
 <div style="padding:1.1rem 1.25rem 2rem">
@@ -35,6 +59,7 @@
     @if ($issue->isDone())
         <p style="margin:.9rem 0 0;font-size:13px;color:#065f46">✓ {{ __('Diselesaikan oleh') }} <strong>{{ $issue->completer?->name() ?? $issue->completer_name ?? '—' }}</strong>@if ($issue->completed_at) · {{ $issue->completed_at->translatedFormat('d M H:i') }}@endif</p>
     @endif
+    @cannot('work', $issue)
     @can('finish', $issue)
         <form method="POST" action="{{ route('kamar.issues.finish', $issue) }}" data-confirm="{{ __('Tandai kendala ini selesai (Done)? Nama Anda tercatat sebagai penyelesai.') }}" style="margin:.9rem 0 0;display:flex;gap:.5rem;align-items:center">
             @csrf
@@ -42,6 +67,7 @@
             <button class="btn-primary btn-sm">{{ __('Selesaikan') }}</button>
         </form>
     @endcan
+    @endcannot
 
     <ol style="list-style:none;margin:1rem 0 0;padding:0;display:grid;grid-template-columns:repeat(4,1fr);gap:.3rem">
         @foreach ($steps as [$label, $done, $at])
@@ -60,6 +86,17 @@
         <div><dt style="color:#94a3b8;font-size:11px">{{ __('Ditangani') }}</dt><dd style="margin:0;font-weight:600;color:#1e293b">{{ $issue->claimer?->name() ?? $issue->claimer_name ?? '—' }}</dd></div>
     </dl>
     @include('rooms.issues.partials.convert')
+
+    @if ($issue->isDone())
+        @can('reopen', $issue)
+            <form method="POST" action="{{ route('kamar.issues.reopen', $issue) }}" style="margin:1rem 0 0">@csrf<button class="btn-secondary">{{ __('Buka kembali') }}</button></form>
+        @endcan
+    @endif
+    <div style="margin-top:1rem">
+        @include('rooms.issues.partials.work-form')
+        @include('rooms.issues.partials.claim')
+    </div>
+    <p style="margin:1rem 0 0;font-size:13px"><a href="{{ $issue->room_id ? route('kamar.room', $issue->room) : route('kamar.place', ['nama' => $issue->location]) }}" style="color:#0369a1">{{ __('Track record :place', ['place' => $issue->placeTitle()]) }} →</a></p>
 
     @if ($sets['before']->isNotEmpty() || $sets['after']->isNotEmpty())
         <p style="{{ $small }}">{{ __('Foto') }}</p>
@@ -88,3 +125,4 @@
         @include('laporan.partials.whatsapp-context', ['context' => $waContext, 'room' => $issue->room->number, 'focus' => null])
     @endif
 </div>
+@include('chat.partials.share-dialog', ['action' => route('chat.share-issue', $issue), 'subtitle' => $issue->placeTitle().' · '.($issue->category?->name ?? __('Tanpa kategori')), 'preselect' => []])

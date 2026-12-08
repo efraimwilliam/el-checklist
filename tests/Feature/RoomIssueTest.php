@@ -779,3 +779,21 @@ it('only lets HR, Administrator or the department HOD move an open, non-WhatsApp
         $this->get(route('kamar.issues.show', $blocked))->assertOk()->assertDontSee('Bukan kendala? Pindahkan');
     }
 });
+
+it('has every action in the side panel: take, status form with photos, release, reopen, delete, print and chat', function () {
+    $admin = userWithRole(Role::Admin);
+    $dept = Department::factory()->create(['name' => 'Dept Panel']);
+    $room = Room::create(['number' => '9300', 'floor' => 9, 'is_active' => true]);
+    $make = fn (array $x = []) => RoomIssue::forceCreate(array_merge(['room_id' => $room->id, 'assigned_department_id' => $dept->id, 'source' => 'staff', 'description' => 'Panel lengkap', 'priority' => 'biasa', 'status' => 'baru', 'reported_by' => $admin->id], $x));
+    loggedIn($admin);
+
+    $open = $make();
+    $this->get(route('kamar.issues.panel', $open))->assertOk()->assertDontSee('Buka halaman penuh')
+        ->assertSee(route('kamar.issues.claim', $open), false)->assertSee(route('kamar.issues.destroy', $open), false)->assertSee(route('kamar.issues.chronology', $open), false);
+
+    $taken = $make(['status' => 'dikerjakan', 'claimed_by' => $admin->id, 'claimed_at' => now()]);
+    $this->get(route('kamar.issues.panel', $taken))->assertOk()->assertSee('data-work-form', false)->assertSee('photos[]', false)->assertSee(route('kamar.issues.release', $taken), false);
+
+    $done = $make(['status' => 'selesai', 'completed_at' => now()]);
+    $this->get(route('kamar.issues.panel', $done))->assertOk()->assertSee(route('kamar.issues.reopen', $done), false);
+});
