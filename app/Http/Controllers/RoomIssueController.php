@@ -46,7 +46,7 @@ class RoomIssueController extends Controller
         $user = $request->user();
 
         $status = (string) $request->query('status', 'open');
-        $status = in_array($status, ['open', 'all', ...RoomIssue::STATUSES], true) ? $status : 'open';
+        $status = in_array($status, ['open', 'all', 'perlu_cek', ...RoomIssue::STATUSES], true) ? $status : 'open';
         $departmentId = $request->filled('department_id') ? (int) $request->query('department_id') : null;
         $categoryId = $request->filled('category_id') ? (int) $request->query('category_id') : null;
         $search = trim((string) $request->query('q', '')) ?: null;
@@ -63,11 +63,13 @@ class RoomIssueController extends Controller
             });
         $byStatus = $filtered()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
         $counts = collect(RoomIssue::STATUSES)->mapWithKeys(fn ($s) => [$s => (int) ($byStatus[$s] ?? 0)])->all();
-        $counts['open'] = $counts['baru'] + $counts['dikerjakan'] + $counts['tertunda'];
+        $counts['open'] = $filtered()->openWork()->count();
+        $counts['perlu_cek'] = $filtered()->where('status', '!=', RoomIssue::STATUS_DONE)->whereNotNull('needs_check_at')->count();
         $counts['all'] = array_sum($byStatus->all());
 
         $issues = $filtered()->with(['room', 'category', 'department', 'assignedPosition', 'assignedEmployee', 'claimer.employee', 'reporter.employee'])
-            ->when($status === 'open', fn ($q) => $q->where('status', '!=', RoomIssue::STATUS_DONE))
+            ->when($status === 'open', fn ($q) => $q->openWork())
+            ->when($status === 'perlu_cek', fn ($q) => $q->where('status', '!=', RoomIssue::STATUS_DONE)->whereNotNull('needs_check_at'))
             ->when(in_array($status, RoomIssue::STATUSES, true), fn ($q) => $q->where('status', $status))
             ->when($sort === null, fn ($q) => $q->orderByRaw("case when status = 'selesai' then 1 else 0 end")->orderByRaw("case when priority = 'mendesak' then 0 else 1 end"))
             ->when($sort === 'lokasi', fn ($q) => $q->orderByRaw('room_id is null')->orderByRaw("(select cast(number as unsigned) from rooms where rooms.id = room_issues.room_id) $dir")->orderByRaw("(select number from rooms where rooms.id = room_issues.room_id) $dir")->orderBy('location', $dir))

@@ -46,7 +46,26 @@ class RoomIssue extends Model
 
     protected function casts(): array
     {
-        return ['completed_at' => 'datetime', 'claimed_at' => 'datetime'];
+        return ['completed_at' => 'datetime', 'claimed_at' => 'datetime', 'needs_check_at' => 'datetime'];
+    }
+
+    /** Hari tanpa kegiatan sebelum kendala ditandai perlu dicek manual (tidak dihitung belum selesai). */
+    public const STALE_DAYS = 3;
+
+    protected static function booted(): void
+    {
+        // Perubahan status (oleh siapa pun, termasuk sinkron WhatsApp) menghapus tanda perlu dicek.
+        static::saving(function (RoomIssue $issue) {
+            if ($issue->isDirty('status')) {
+                $issue->needs_check_at = null;
+            }
+        });
+    }
+
+    /** Belum selesai dan tidak sedang ditandai perlu dicek manual. */
+    public function scopeOpenWork(Builder $query): Builder
+    {
+        return $query->where('status', '!=', self::STATUS_DONE)->whereNull('needs_check_at');
     }
 
     /** @return array<string, string> */

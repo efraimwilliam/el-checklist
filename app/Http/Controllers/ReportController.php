@@ -71,7 +71,7 @@ class ReportController extends Controller
         }
         $like = $search ? '%'.addcslashes($search, '%_\\').'%' : null;
 
-        return RoomIssue::visibleTo($user)->where('status', '!=', RoomIssue::STATUS_DONE)
+        return RoomIssue::visibleTo($user)->openWork()
             ->whereIn('assigned_department_id', $departmentId ? [$departmentId] : $ids)
             ->when($like, fn ($q) => $q->where(fn ($w) => $w->where('description', 'like', $like)->orWhere('location', 'like', $like)
                 ->orWhereHas('room', fn ($r) => $r->where('number', 'like', $like))->orWhereHas('category', fn ($c) => $c->where('name', 'like', $like))))

@@ -43,3 +43,5 @@ Schedule::command('whatsapp:tarik')->dailyAt('00:30')->timezone('Asia/Makassar')
 Schedule::command('whatsapp:tarik', ['--hari-ini'])->everyTenMinutes()->withoutOverlapping();
 // Yang sudah diambil tanpa kabar selesai: ditutup sistem (permintaan 24 jam, kendala 48 jam sesudah diambil).
 Schedule::command('whatsapp:tutup-otomatis')->hourly()->withoutOverlapping();
+// Kendala tiga hari tanpa kegiatan: ditandai perlu dicek manual (tidak dihitung belum selesai).
+Schedule::command('kendala:tandai-cek')->hourly()->withoutOverlapping();

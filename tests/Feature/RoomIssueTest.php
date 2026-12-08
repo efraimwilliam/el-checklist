@@ -867,3 +867,24 @@ it('finishes or deletes many issues at once, skipping the ones the user may not 
     $this->post(route('kamar.issues.bulk', 'hapus'), ['ids' => [$a->id, $b->id]])->assertRedirect();
     expect(RoomIssue::whereIn('id', [$a->id, $b->id])->count())->toBe(0);
 });
+
+it('marks issues idle for three days as needing a manual check, excludes them from open work, and clears the mark on activity', function () {
+    $staff = userWithRole(Role::Staff);
+    $room = Room::create(['number' => '9340', 'floor' => 9, 'is_active' => true]);
+    $make = fn (array $x = []) => RoomIssue::forceCreate(array_merge(['room_id' => $room->id, 'source' => 'staff', 'description' => 'Tanpa kegiatan', 'priority' => 'biasa', 'status' => 'baru', 'reported_by' => $staff->id], $x));
+    $old = now()->subDays(4);
+
+    $idle = $make();
+    $active = $make();
+    $done = $make(['status' => 'selesai']);
+    RoomIssue::whereKey([$idle->id, $active->id, $done->id])->update(['updated_at' => $old]);
+    $active->updates()->create(['kind' => 'catatan', 'body' => 'Masih dicek']); // ada kegiatan dalam tiga hari
+
+    $this->artisan('kendala:tandai-cek')->assertSuccessful();
+    expect($idle->fresh()->needs_check_at)->not->toBeNull()->and($active->fresh()->needs_check_at)->toBeNull()->and($done->fresh()->needs_check_at)->toBeNull();
+    expect(RoomIssue::openWork()->whereKey($idle->id)->exists())->toBeFalse()->and(RoomIssue::openWork()->whereKey($active->id)->exists())->toBeTrue();
+
+    // Ada catatan baru: tanda hilang, kembali dihitung belum selesai.
+    $idle->updates()->create(['kind' => 'catatan', 'body' => 'Sudah dicek']);
+    expect($idle->fresh()->needs_check_at)->toBeNull();
+});

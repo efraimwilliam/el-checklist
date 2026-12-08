@@ -68,7 +68,7 @@
                         <td class="{{ $th }} it-sec whitespace-nowrap tabular-nums">{{ $issue->created_at->translatedFormat('d M Y H:i') }}<span class="block text-xs text-slate-500">{{ $reporter }}</span></td>
                         <td class="{{ $th }} it-sec">{{ $issue->targetLabel() }}</td>
                         <td class="{{ $th }} it-sec">@if ($claimer)<span class="font-medium text-sky-800">{{ $claimer }}</span>@elseif (! $issue->isDone())<span class="text-slate-400">{{ __('Belum diambil') }}</span>@else<span class="text-slate-400">—</span>@endif</td>
-                        <td class="{{ $th }} it-status"><span class="inline-block rounded-full px-3 py-1 text-xs font-semibold {{ $tones[$issue->status] }}">{{ $labels[$issue->status] }}</span></td>
+                        <td class="{{ $th }} it-status"><span class="inline-block rounded-full px-3 py-1 text-xs font-semibold {{ $tones[$issue->status] }}">{{ $labels[$issue->status] }}</span>@if ($issue->needs_check_at)<span class="mt-1 block text-xs font-semibold text-amber-800" title="{{ __('Tiga hari tanpa kegiatan. Tidak dihitung belum selesai sampai ada catatan atau perubahan.') }}">{{ __('Perlu dicek manual') }}</span>@endif</td>
                     </tr>
                 @endforeach
             </tbody>

@@ -111,7 +111,7 @@ class User extends Authenticatable
                 return 0;
             }
 
-            return RoomIssue::where('status', RoomIssue::STATUS_NEW)->forUser($this)->count();
+            return RoomIssue::openWork()->where('status', RoomIssue::STATUS_NEW)->forUser($this)->count();
         });
     }
 

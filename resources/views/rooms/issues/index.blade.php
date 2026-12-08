@@ -28,7 +28,7 @@
          Berubah = daftar dimuat ulang lewat fetch (tanpa memuat ulang halaman); tanpa JavaScript tombol Terapkan muncul. --}}
     @if ($me->role !== \App\Enums\Role::Staff)
     <?php
-        $statusTabs = ['open' => $statusLabels['open'], 'baru' => $statusLabels['baru'], 'dikerjakan' => $statusLabels['dikerjakan'], 'tertunda' => $statusLabels['tertunda'], 'selesai' => $statusLabels['selesai'], 'all' => $statusLabels['all']];
+        $statusTabs = ['open' => $statusLabels['open'], 'baru' => $statusLabels['baru'], 'dikerjakan' => $statusLabels['dikerjakan'], 'tertunda' => $statusLabels['tertunda'], 'selesai' => $statusLabels['selesai'], 'perlu_cek' => __('Perlu dicek'), 'all' => $statusLabels['all']];
         $hasFilter = $search || $departmentId || $categoryId || $status !== 'open';
     ?>
     <form method="GET" action="{{ route('kamar.issues.index') }}" data-issue-filters class="kf">

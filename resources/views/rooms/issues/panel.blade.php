@@ -49,6 +49,7 @@
         @if ($issue->priority === 'mendesak')<span style="border-radius:999px;background:#e11d48;color:#fff;padding:2px 10px;font-weight:700">{{ __('Mendesak') }}</span>@endif
         @if ($issue->recurrence > 1)<span style="border-radius:999px;background:#fef3c7;color:#78350f;padding:2px 10px;font-weight:700">{{ __('Berulang ke-:n', ['n' => $issue->recurrence]) }}</span>@endif
         @include('partials.completion-chip', ['record' => $issue])
+        @if ($issue->needs_check_at)<span style="border-radius:999px;background:#fef3c7;color:#92400e;padding:2px 10px;font-weight:700">{{ __('Perlu dicek manual') }}</span>@endif
         <span style="color:#94a3b8">#{{ $issue->id }}</span>
     </p>
     <h2 class="font-display" style="margin:.5rem 0 0;font-size:24px;color:#0f172a">{{ $issue->placeTitle() }}</h2>
