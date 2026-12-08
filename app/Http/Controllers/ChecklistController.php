@@ -165,12 +165,15 @@ class ChecklistController extends Controller
         return $request->is('api/*') ? response()->json(['message' => $message]) : redirect()->route('checklists.show', $checklist)->with('status', $message);
     }
 
-    public function destroy(Checklist $checklist, ChecklistPhotoService $photos): RedirectResponse
+    public function destroy(Request $request, Checklist $checklist, ChecklistPhotoService $photos): RedirectResponse
     {
         Gate::authorize('delete', $checklist);
         // Berkas foto ada di disk, bukan di database: dihapus lebih dulu supaya tidak tertinggal.
         $checklist->items()->with('photos')->get()->flatMap->photos->each(fn ($photo) => $photos->delete($photo));
         $checklist->delete();
+        if ($request->boolean('kembali')) { // dari daftar Riwayat: tetap di daftar dengan filter yang sama
+            return back()->with('status', __('Checklist dihapus.'));
+        }
 
         return redirect()->route('checklists.index', ['date' => $checklist->date->toDateString()])->with('status', __('Checklist dihapus.'));
     }

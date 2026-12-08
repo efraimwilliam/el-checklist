@@ -43,7 +43,7 @@
                 $waiting = $item->status === 'baru' ? (int) $item->created_at->diffInMinutes(now()) : null;
                 $late = $waiting !== null && $waiting >= 30 ? 'border-l-4 border-l-rose-500 bg-rose-50/40' : ($waiting !== null && $waiting >= 15 ? 'border-l-4 border-l-amber-400 bg-amber-50/40' : '');
             @endphp
-            <div class="flex flex-col gap-3 border-b border-slate-100 p-5 last:border-0 sm:flex-row sm:items-start sm:justify-between {{ $late }}">
+            <div class="flex cursor-pointer flex-col gap-3 border-b border-slate-100 p-5 last:border-0 hover:bg-amber-50/50 sm:flex-row sm:items-start sm:justify-between {{ $late }}" data-request-row="{{ route('permintaan.panel', $item) }}">
                 <div class="min-w-0">
                     <p class="flex flex-wrap items-center gap-2">
                         <span class="text-section">{{ __('Kamar') }} {{ $item->room->number }}</span>
@@ -178,6 +178,31 @@
             document.querySelectorAll('[data-open-request-dialog]').forEach((button) => button.addEventListener('click', () => dialog.showModal()));
             dialog.querySelectorAll('[data-close-request-dialog]').forEach((button) => button.addEventListener('click', () => dialog.close()));
             if (dialog.hasAttribute('data-autoopen')) dialog.showModal();
+        })();
+    </script>
+
+    {{-- Panel samping: ketuk baris = ringkasan, tombol aksi, dan percakapan grup tanpa pindah halaman. Gaya sebaris supaya tidak bergantung pada build CSS. --}}
+    <div data-request-backdrop hidden style="position:fixed;inset:0;z-index:60;background:rgba(15,23,42,.35)"></div>
+    <aside data-request-panel hidden aria-label="{{ __('Detail permintaan') }}" style="position:fixed;top:0;right:0;bottom:0;z-index:61;width:min(32rem,100vw);overflow-y:auto;background:#fff;box-shadow:-12px 0 32px rgba(15,23,42,.18)">
+        <div data-request-body></div>
+    </aside>
+    <script>
+        (() => {
+            const panel = document.querySelector('[data-request-panel]'), back = document.querySelector('[data-request-backdrop]'), body = panel.querySelector('[data-request-body]');
+            const close = () => { panel.hidden = back.hidden = true; };
+            document.addEventListener('click', (e) => {
+                const row = e.target.closest('[data-request-row]');
+                if (!row || e.button !== 0 || e.target.closest('a, button, form, input, select, textarea')) return; // tombol di baris tetap bekerja sendiri
+                body.innerHTML = '<p style="padding:1.5rem;color:#94a3b8;font-size:14px">{{ __('Memuat…') }}</p>';
+                panel.hidden = back.hidden = false;
+                panel.scrollTop = 0;
+                fetch(row.dataset.requestRow, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
+                    .then((r) => (r.ok ? r.text() : Promise.reject()))
+                    .then((html) => { body.innerHTML = html; body.querySelector('[data-request-close]')?.addEventListener('click', close); })
+                    .catch(() => { body.innerHTML = '<p style="padding:1.5rem;font-size:14px;color:#64748b">{{ __('Detail tidak bisa dimuat.') }}</p>'; });
+            });
+            back.addEventListener('click', close);
+            document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) close(); });
         })();
     </script>
 </x-app-layout>

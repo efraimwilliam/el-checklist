@@ -110,3 +110,16 @@ it('counts new requests in the menu badge for the target department only', funct
 
     expect($this->hkStaff->newGuestRequestCount())->toBe(1)->and($this->engStaff->newGuestRequestCount())->toBe(0);
 });
+
+it('shows a side panel for one request, only to people who may view it', function () {
+    $item = GuestRequest::forceCreate(['room_id' => $this->room->id, 'kind' => 'towel', 'quantity' => 1, 'priority' => 'mendesak', 'status' => 'baru',
+        'note' => 'Tamu menunggu', 'requested_by' => $this->foStaff->id, 'assigned_department_id' => $this->hk->id]);
+
+    loggedIn($this->hkStaff);
+    $this->get(route('permintaan.index'))->assertOk()->assertSee(route('permintaan.panel', $item), false);
+    $this->get(route('permintaan.panel', $item))->assertOk()->assertSee('Kamar 1206')->assertSee('Tamu menunggu')->assertSee(route('permintaan.claim', $item), false);
+
+    $this->post('/logout');
+    loggedIn($this->engStaff);
+    $this->get(route('permintaan.panel', $item))->assertForbidden();
+});

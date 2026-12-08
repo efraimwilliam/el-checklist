@@ -51,6 +51,7 @@
                     <th class="px-4 py-2.5 font-medium">{{ __('Skor') }}</th>
                     <th class="px-4 py-2.5 font-medium">{{ __('Status tugas') }}</th>
                     <th class="px-4 py-2.5 font-medium">{{ __('Review') }}</th>
+                    <th class="px-4 py-2.5 font-medium">{{ __('Aksi') }}</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
@@ -86,9 +87,25 @@
                                 @endcan
                             </div>
                         </td>
+                        <td class="whitespace-nowrap px-4 py-2.5">
+                            <div class="flex items-center gap-1.5">
+                                @if (auth()->user()->role !== \App\Enums\Role::Staff)
+                                    <button type="button" class="btn-secondary !px-3 !py-1 text-xs" data-print-checklist="{{ route('checklists.show', $checklist) }}">{{ __('Cetak') }}</button>
+                                    <button type="button" class="btn-secondary !px-3 !py-1 text-xs" data-print-checklist="{{ route('checklists.show', $checklist) }}" data-as-pdf>{{ __('PDF') }}</button>
+                                @endif
+                                @can('delete', $checklist)
+                                    <form method="POST" action="{{ route('checklists.destroy', $checklist) }}" data-confirm="Hapus checklist {{ $checklist->employee->name }} ({{ $checklist->date->translatedFormat('d M Y') }})? Tindakan ini tidak bisa dibatalkan.">
+                                        @csrf
+                                        @method('DELETE')
+                                        <input type="hidden" name="kembali" value="1">
+                                        <button class="btn-secondary !px-3 !py-1 text-xs !text-rose-700">{{ __('Hapus') }}</button>
+                                    </form>
+                                @endcan
+                            </div>
+                        </td>
                     </tr>
                 @empty
-                    <tr><td colspan="7" class="p-4">
+                    <tr><td colspan="8" class="p-4">
                         <x-ui.empty-state :title="__('Belum ada checklist pada rentang tanggal ini.')" :text="__('Pilih rentang tanggal lain, atau ubah filter departemen dan status.')">
                             @can('fill-checklists')<a href="{{ route('fill.create') }}" class="btn-secondary btn-sm">{{ __('Isi checklist') }}</a>@endcan
                         </x-ui.empty-state>
@@ -97,4 +114,24 @@
             </tbody>
         </table>
     </div>
+<iframe data-print-frame title="{{ __('Cetak') }}" style="position:fixed;width:0;height:0;border:0;visibility:hidden" aria-hidden="true"></iframe>
+<script>
+    // Cetak / simpan PDF tanpa membuka halaman penuh: halaman checklist dimuat di iframe tersembunyi lalu dicetak (PDF = "Simpan sebagai PDF" di dialog cetak).
+    (() => {
+        const frame = document.querySelector('[data-print-frame]');
+        document.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-print-checklist]');
+            if (!btn) return;
+            btn.disabled = true;
+            frame.onload = () => {
+                btn.disabled = false;
+                if (!frame.contentWindow.location.href.includes('/checklists/')) return;
+                if (btn.hasAttribute('data-as-pdf') && window.toast) window.toast('{{ __('Pilih "Simpan sebagai PDF" di tujuan cetak.') }}');
+                frame.contentWindow.focus();
+                frame.contentWindow.print();
+            };
+            frame.src = btn.dataset.printChecklist;
+        });
+    })();
+</script>
 </x-app-layout>

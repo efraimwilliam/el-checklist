@@ -59,6 +59,18 @@ class GuestRequestController extends Controller
         ]);
     }
 
+    /** Potongan HTML ringkasan satu permintaan untuk panel samping di daftar Permintaan (dimuat saat baris diketuk). */
+    public function panel(GuestRequest $guestRequest): View
+    {
+        Gate::authorize('view', $guestRequest);
+        $guestRequest->load(['room', 'department', 'requester.employee', 'claimer.employee', 'completer.employee']);
+        $waContext = $guestRequest->source === 'whatsapp' && Gate::allows('view-checklists') && \App\Reports\WhatsAppRecap::enabled()
+            ? \App\Reports\WhatsAppContext::forRoom($guestRequest->room->number, $guestRequest->created_at->copy()->subHours(3), ($guestRequest->completed_at ?? now())->copy()->addHours(3))
+            : null;
+
+        return view('guest-requests.panel', ['item' => $guestRequest, 'waContext' => $waContext]);
+    }
+
     public function store(Request $request, ChatPoster $poster): RedirectResponse|JsonResponse
     {
         Gate::authorize('guest-requests');

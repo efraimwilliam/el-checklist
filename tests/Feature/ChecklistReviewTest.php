@@ -138,6 +138,14 @@ it('lets only HR and administrators delete checklists', function () {
     expect(Checklist::find($this->budiList->id))->toBeNull()->and(Checklist::find($this->sariList->id))->not->toBeNull();
 });
 
+it('offers print, PDF and delete per row in the history list and returns to the list after deleting', function () {
+    loggedIn(userWithRole(Role::Hr));
+    $this->get(route('checklists.index'))->assertOk()->assertSee('data-print-checklist', false)->assertSee('data-as-pdf', false)
+        ->assertSee(route('checklists.destroy', $this->budiList), false);
+    $this->from(route('checklists.index'))->delete(route('checklists.destroy', $this->budiList), ['kembali' => 1])->assertRedirect(route('checklists.index'));
+    expect(Checklist::find($this->budiList->id))->toBeNull();
+});
+
 it('shows the summary on the detail page', function () {
     $items = $this->budiList->items;
     $items[0]->update(['status' => 'ongoing']);

@@ -109,6 +109,7 @@ Route::middleware(['auth', EnsureActiveSession::class, VerifySsoSession::class])
     Route::post('/permintaan/{guestRequest}/ambil', [GuestRequestController::class, 'claim'])->whereNumber('guestRequest')->name('permintaan.claim');
     Route::post('/permintaan/{guestRequest}/selesai', [GuestRequestController::class, 'complete'])->whereNumber('guestRequest')->name('permintaan.complete');
     Route::post('/permintaan/{guestRequest}/lepas', [GuestRequestController::class, 'release'])->whereNumber('guestRequest')->name('permintaan.release');
+    Route::get('/permintaan/{guestRequest}/panel', [GuestRequestController::class, 'panel'])->whereNumber('guestRequest')->name('permintaan.panel');
     Route::delete('/permintaan/{guestRequest}', [GuestRequestController::class, 'destroy'])->whereNumber('guestRequest')->name('permintaan.destroy');
     Route::get('/kamar/kendala', [RoomIssueController::class, 'index'])->name('kamar.issues.index');
     Route::get('/kamar/{room}', [RoomIssueController::class, 'room'])->whereNumber('room')->name('kamar.room');
