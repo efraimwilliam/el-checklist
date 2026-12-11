@@ -60,7 +60,7 @@ it('closes guest request pages and hides the menu when Permintaan is off', funct
 });
 
 it('closes issues, the room map, and issue chat when Kendala is off, keeping the data', function () {
-    $admin = userWithRole(Role::Admin);
+    $admin = userWithRole(Role::Hr); // Administrator tidak pernah ditutup (lihat tes di bawah)
     $room = Room::create(['number' => '305', 'sort' => 1]);
     $issue = RoomIssue::create(['room_id' => $room->id, 'source' => 'tamu', 'description' => 'AC bocor', 'priority' => 'biasa', 'reported_by' => $admin->id, 'status' => 'baru']);
     loggedIn($admin);
@@ -76,7 +76,7 @@ it('closes issues, the room map, and issue chat when Kendala is off, keeping the
 });
 
 it('closes Chronology Report and the Laporan menu when they are off', function () {
-    $admin = userWithRole(Role::Admin);
+    $admin = userWithRole(Role::Hr);
     loggedIn($admin);
 
     turnOff('chronology', 'laporan');
@@ -133,4 +133,24 @@ it('turns a feature off for chosen roles only, never for the Administrator', fun
 
     loggedIn(featureUser(Role::Hr));
     $this->get(route('permintaan.index'))->assertOk();
+});
+
+it('never closes a switched-off feature for the Administrator', function () {
+    turnOff('permintaan', 'kendala', 'chronology', 'laporan');
+    loggedIn(userWithRole(Role::Admin));
+    $this->get(route('permintaan.index'))->assertOk();
+    $this->get(route('kamar.issues.index'))->assertOk();
+    $this->get(route('chronology.index'))->assertOk();
+    $this->get(route('laporan.index'))->assertOk();
+});
+
+it('closes Barang tertinggal when its switch is off, except for the Administrator', function () {
+    turnOff('tertinggal');
+    loggedIn(userWithRole(Role::Hr));
+    $this->get(route('lost.index'))->assertNotFound();
+    $this->get(route('checklists.index'))->assertOk()->assertDontSee(route('lost.index'), false);
+    $this->post('/logout');
+
+    loggedIn(userWithRole(Role::Admin));
+    $this->get(route('lost.index'))->assertOk();
 });

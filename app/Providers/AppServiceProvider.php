@@ -112,7 +112,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('chat', fn (User $user) => $user->canUseApp() && $feature('obrolan', $user));
         Gate::policy(ChatThread::class, ChatThreadPolicy::class);
         // Barang tertinggal (menu Operasional; dicatat juga dari obrolan dan bot Telegram): semua pengguna berakses boleh mencatat dan memperbarui.
-        Gate::define('lost-found', fn (User $user) => $user->canUseApp());
+        Gate::define('lost-found', fn (User $user) => $user->canUseApp() && $feature('tertinggal', $user));
         Gate::define('manage-tasks', fn (User $user) => $user->canUseApp() && in_array($user->role, [Role::Admin, Role::Hr], true));
         Gate::define('manage-access', fn (User $user) => $user->canUseApp() && $user->isAdmin());
     }

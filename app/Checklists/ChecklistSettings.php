@@ -52,6 +52,7 @@ class ChecklistSettings
         'permintaan' => ['Permintaan tamu', 'Menu Permintaan: Front Office mencatat permintaan tamu (air mineral, handuk, laundry, MUR), departemen tujuan mengambil dan menyelesaikannya.', true],
         'kendala' => ['Kendala dan Peta kamar', 'Menu Kendala, track record kamar, dan Peta kamar di Laporan. Data kamar dan denah tetap bisa diatur.', true],
         'chronology' => ['Chronology Report', 'Menu Chronology Report (laporan kejadian dengan tamu) dan ringkasannya di Dashboard.', true],
+        'tertinggal' => ['Barang tertinggal', 'Menu Barang tertinggal (lost & found): mencatat barang tamu yang tertinggal dan menyelesaikannya (diambil / dikirim / dilepas), juga dari obrolan.', true],
         'obrolan' => ['Obrolan pekerjaan', 'Menu Obrolan dan tombol obrolan melayang, juga dari halaman kendala dan checklist. HR dan Administrator dapat membaca semua percakapan.', false],
         'laporan' => ['Laporan', 'Menu Laporan: Ringkasan, Masalah & Pending, Parameter, Bulanan, dan Data. Dashboard tetap ada; snapshot bulanan tetap dihitung tiap malam.', true],
     ];
@@ -66,11 +67,15 @@ class ChecklistSettings
 
     /**
      * Fitur menyala? Belum pernah diatur = nilai bawaan di FEATURES; kunci yang tidak dikenal dianggap menyala.
-     * Dengan $user: fitur juga bisa dimatikan hanya untuk peran tertentu (Administrator selalu ikut menyala).
+     * Dengan $user: fitur juga bisa dimatikan hanya untuk peran tertentu. Administrator SELALU boleh memakai semua fitur,
+     * walau saklarnya mati (supaya bisa melihat dan mencobanya).
      */
     public function featureEnabled(string $feature, ?User $user = null): bool
     {
         if (! isset(self::FEATURES[$feature])) {
+            return true;
+        }
+        if ($user?->role === Role::Admin) {
             return true;
         }
         $value = $this->get(self::featureSettingKey($feature));

@@ -223,9 +223,10 @@ it('lets the Administrator switch chat on and off from settings', function () {
 
     $this->put(route('admin.settings.features.update'), ['features' => []])->assertRedirect();
     expect(app(ChecklistSettings::class)->chatEnabled())->toBeFalse();
-    $this->get(route('chat.index'))->assertForbidden();
+    $this->get(route('chat.index'))->assertOk(); // Administrator tetap bisa membuka walau mati
 
     chatAs($this->hr);
+    $this->get(route('chat.index'))->assertForbidden();
     $this->put(route('admin.settings.features.update'), ['features' => ['obrolan' => '1']])->assertForbidden();
 });
 

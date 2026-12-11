@@ -121,9 +121,10 @@
             ]))];
         }
         if ($can('manage-access') || $can('manage-team-tasks')) {
-            $menu[] = ['label' => __('Kelola'), 'active' => $is('admin.access.*', 'admin.sync', 'admin.settings.*'), 'count' => 0, 'items' => array_values(array_filter([
+            $menu[] = ['label' => __('Kelola'), 'active' => $is('admin.access.*', 'admin.sync', 'admin.settings.*', 'admin.quick-terms.*'), 'count' => 0, 'items' => array_values(array_filter([
                 $can('manage-access') ? $link(__('Akses pengguna'), 'admin.access.index', $is('admin.access.*', 'admin.sync')) : null,
                 $link(__('Pengaturan'), 'admin.settings.edit', $is('admin.settings.*')),
+                $can('manage-access') ? $link(__('Kamus ketik bebas'), 'admin.quick-terms.index', $is('admin.quick-terms.*')) : null,
                 $can('manage-tasks') && filled(config('services.telegram.token')) ? $link(__('Tautan Telegram'), 'admin.telegram.index', $is('admin.telegram.*')) : null,
             ]))];
         }

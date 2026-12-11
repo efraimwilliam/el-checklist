@@ -56,7 +56,7 @@ it('limits HOD to their departments, hides the tab when the feature is off, and 
     $hod->departments()->attach($this->eng);
     expect(app(\App\Reports\RequestReport::class)->build($hod, now()->startOfDay()->toImmutable(), now()->toImmutable(), null)['kpi']['total'])->toBe(1);
 
-    loggedIn(userWithRole(Role::Admin));
+    loggedIn(userWithRole(Role::Hr));
     $this->get(route('checklists.index'))->assertOk()->assertSee(route('laporan.requests'), false);
     app(ChecklistSettings::class)->put('feature_permintaan', '0');
     $this->get(route('laporan.requests'))->assertNotFound();

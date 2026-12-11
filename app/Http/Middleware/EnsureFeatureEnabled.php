@@ -24,6 +24,7 @@ class EnsureFeatureEnabled
         'chat.issue' => ['kendala'],
         'chat.share-issue' => ['kendala'],
         'chronology.' => ['chronology'],
+        'lost.' => ['tertinggal'],
         'chat.share-chronology' => ['chronology'],
         'laporan.' => ['laporan'],
     ];
