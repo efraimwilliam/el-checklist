@@ -65,8 +65,8 @@ it('shows the work page with cards, the list toggle and the tasks', function () 
 
     $this->get(route('checklists.fill', $checklist))->assertOk()
         ->assertSee('Check-in tamu')->assertSee('Handover shift')->assertSee('data-view="card"', false)
-        ->assertSee('cl-actions', false)->assertSee('data-note-toggle', false)->assertSee('data-deck', false)->assertSee('Geser kiri atau kanan')->assertSee('Lihat semua tugas')
-        ->assertSee('Tampilan kartu')->assertSee('Tampilan daftar')->assertSee('Lihat semua tugas')->assertDontSee('Kosongkan')->assertDontSee('Sisa tugas')->assertDontSee('Lanjut otomatis')->assertSee('Tugas tambahan')->assertSee('Tersimpan otomatis')
+        ->assertSee('cl-actions', false)->assertSee('data-note-toggle', false)->assertSee('data-deck', false)->assertSee('Geser kiri atau kanan')->assertDontSee('Lihat semua tugas')
+        ->assertSee('Tampilan kartu')->assertSee('Tampilan daftar')->assertDontSee('Lihat semua tugas')->assertDontSee('Kosongkan')->assertDontSee('Sisa tugas')->assertDontSee('Lanjut otomatis')->assertSee('Tugas tambahan')->assertSee('Tersimpan otomatis')
         ->assertDontSee('Simpan checklist');
 });
 

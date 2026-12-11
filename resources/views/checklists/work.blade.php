@@ -37,11 +37,8 @@
             </div>
         </div>
 
-        {{-- Kiri: ikon daftar semua tugas (hanya di Kartu). Kanan: ikon tampilan Kartu / Daftar. --}}
-        <div class="mb-4 flex items-center justify-between gap-3">
-            <div class="flex items-center gap-2">
-                <button type="button" class="cl-iconbtn cl-card-only-flex" data-jump-toggle aria-label="{{ __('Lihat semua tugas') }}" aria-expanded="false" title="{{ __('Lihat semua tugas') }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg></button>
-            </div>
+        {{-- Ikon tampilan Kartu / Daftar. Loncat ke tugas lain = ketuk segmen di bawah. --}}
+        <div class="mb-4 flex items-center justify-end gap-3">
             <div class="cl-toggle" role="group" aria-label="{{ __('Tampilan checklist') }}">
                 <button type="button" data-view-toggle="card" aria-pressed="true" aria-label="{{ __('Tampilan kartu') }}" title="{{ __('Kartu') }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M9 9h6M9 13h4"/></svg></button>
                 <button type="button" data-view-toggle="list" aria-pressed="false" aria-label="{{ __('Tampilan daftar') }}" title="{{ __('Daftar') }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg></button>
@@ -55,7 +52,6 @@
                 <span data-deck-count class="font-semibold text-slate-800">Tugas 1 dari {{ $items->count() }}</span>
             </div>
             <div class="cl-segments" data-segments></div>
-            <div data-jump class="card mt-3 hidden p-3"><div class="flex flex-wrap gap-1.5" data-jump-list></div></div>
         </div>
 
         <div class="cl-deck" data-deck>

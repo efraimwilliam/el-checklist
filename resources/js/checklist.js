@@ -510,32 +510,20 @@ if (root) {
     const deck = root.querySelector('[data-deck]');
     const slides = [...deck.querySelectorAll('[data-item], [data-final]')];
     const segments = root.querySelector('[data-segments]');
-    const jump = root.querySelector('[data-jump]');
-    const jumpList = root.querySelector('[data-jump-list]');
     const countLabel = root.querySelector('[data-deck-count]');
     const prev = root.querySelector('[data-prev]');
     const next = root.querySelector('[data-next]');
-    const chips = [];
     let current = 0;
     const isCard = () => root.dataset.view === 'card';
 
     slides.forEach((slide, index) => {
         const final = slide.matches('[data-final]');
-        // Segmen hanya indikator status (tidak bisa diketuk); pindah tugas lewat panah, geser, atau daftar nomor.
-        const segment = document.createElement('span');
-        segment.setAttribute('role', 'img');
+        // Segmen = indikator status sekaligus tombol loncat ke tugas / ringkasan.
+        const segment = document.createElement('button');
+        segment.type = 'button';
         segment.setAttribute('aria-label', final ? 'Ringkasan' : `Tugas ${index + 1}`);
+        segment.addEventListener('click', () => goTo(index));
         segments.append(segment);
-        if (!final) {
-            const chip = document.createElement('button');
-            chip.type = 'button';
-            chip.className = 'cl-chip';
-            chip.textContent = String(index + 1);
-            // Daftar tetap terbuka sampai tombol grid ditekan lagi.
-            chip.addEventListener('click', () => goTo(index));
-            chips[index] = chip;
-            jumpList.append(chip);
-        }
     });
 
     function paintDeck() {
@@ -543,7 +531,6 @@ if (root) {
             const final = slide.matches('[data-final]');
             segments.children[index].dataset.status = final ? '' : slide.dataset.status ?? '';
             segments.children[index].setAttribute('aria-current', String(index === current));
-            if (chips[index]) chips[index].dataset.status = slide.dataset.status ?? '';
         });
         countLabel.textContent = slides[current].matches('[data-final]') ? 'Ringkasan' : `Tugas ${current + 1} dari ${items.length}`;
         prev.setAttribute('aria-disabled', String(current === 0));
@@ -587,11 +574,6 @@ if (root) {
 
     prev.addEventListener('click', () => goTo(current - 1));
     next.addEventListener('click', () => goTo(current + 1));
-    const jumpToggle = root.querySelector('[data-jump-toggle]');
-    jumpToggle.addEventListener('click', () => {
-        jump.classList.toggle('hidden');
-        jumpToggle.setAttribute('aria-expanded', String(!jump.classList.contains('hidden')));
-    });
     document.addEventListener('keydown', (event) => {
         if (!isCard() || event.target.closest?.('input, textarea, select, [contenteditable]')) return;
         if (event.key === 'ArrowRight') goTo(current + 1);
