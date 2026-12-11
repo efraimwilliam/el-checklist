@@ -73,7 +73,6 @@
             $menu[] = ['label' => $isStaff ? __('Checklist saya') : __('Checklist'), 'active' => $is('fill.*', 'checklists.*'), 'count' => 0, 'items' => $isStaff
                 ? [$link(__('Checklist saya'), 'fill.create', $is('fill.*', 'checklists.today', 'checklists.fill')), $history]
                 : [
-                    $link(__('Atur checklist'), 'fill.assign', $is('fill.assign', 'checklists.tasks.*')),
                     $link(__('Isi checklist'), 'fill.create', $is('fill.create', 'checklists.today', 'checklists.fill')),
                     $history,
                 ]];

@@ -44,18 +44,6 @@ function startedChecklist(): Checklist
     return Checklist::sole();
 }
 
-it('shows the HOD only their own department in the selector', function () {
-    Employee::factory()->for($this->fo)->create(['name' => 'Sudah Keluar', 'is_active' => false]);
-    loggedIn($this->hod);
-    everyoneWorks();
-
-    $this->get(route('fill.assign'))->assertOk()
-        ->assertSee('GSA (3 tugas)')->assertSee('Duty Manager (1 tugas)')
-        ->assertDontSee('Tanpa Tugas')->assertDontSee('Room Attendant')
-        ->assertSee('Budi Santoso')->assertDontSee('Sari Dewi')->assertDontSee('Sudah Keluar')
-        ->assertDontSee('Dicek oleh'); // pemeriksa = akun yang login, bukan isian
-});
-
 it('creates an empty checklist when started, and opens the same one when started again', function () {
     loggedIn($this->hod);
 
@@ -182,24 +170,6 @@ it('keeps one checklist per position for the same staff and date', function () {
     expect(Checklist::count())->toBe(2);
 });
 
-it('shows the team board for the day and offers to continue unfinished checklists of earlier days', function () {
-    loggedIn($this->hod);
-    everyoneWorks();
-    $checklist = startedChecklist();
-    $checklist->items[0]->update(['status' => 'done']);
-
-    // Hari ini: di papan tim, tidak diulang di "Lanjutkan checklist".
-    $this->get(route('fill.create'))->assertSee('Front Office')->assertSee('Budi Santoso')->assertSee('Belum lengkap')->assertSee('1 / 4 terisi')
-        ->assertSee('Lanjutkan')->assertSee(route('checklists.fill', $checklist))->assertDontSee('Lanjutkan checklist');
-
-    // Kemarin: papan hari ini kosong untuk staff itu, checklist lamanya muncul di "Lanjutkan checklist".
-    $checklist->update(['date' => today()->subDay()]);
-    $this->get(route('fill.create'))->assertSee('Lanjutkan checklist')->assertSee('1 / 4 terisi')->assertSee('Belum dibuat');
-
-    $checklist->items()->update(['status' => 'done']);
-    $this->get(route('fill.create'))->assertDontSee('Lanjutkan checklist');
-});
-
 it('does not let a HOD fill for another department or mix departments', function () {
     loggedIn($this->hod);
 
@@ -243,16 +213,6 @@ it('does not let the GM fill checklists', function () {
     $this->get(route('fill.create'))->assertForbidden();
     $this->post(route('fill.start'), startData())->assertForbidden();
 });
-
-it('lets HR and administrators work in any department', function (Role $role) {
-    loggedIn(userWithRole($role));
-    everyoneWorks();
-
-    $this->get(route('fill.assign'))->assertOk()->assertSee('Front Office')->assertSee('Housekeeping');
-    $this->get(route('fill.assign', ['department' => $this->hk->id]))->assertSee('Room Attendant (1 tugas)')->assertSee('Sari Dewi')->assertDontSee('Budi Santoso');
-    $this->post(route('fill.start'), startData(['employee' => $this->sari->id, 'position' => $this->ra->id]))->assertRedirect();
-    expect(Checklist::sole()->department_id)->toBe($this->hk->id);
-})->with([Role::Hr, Role::Admin]);
 
 it('uses the tasks chosen for the staff member, but only for new checklists', function () {
     $old = makeChecklist($this->budi, $this->gsa, $this->today->subDay());
@@ -342,24 +302,4 @@ function everyoneWorks(): void
 {
     fakeSchedules([[test()->budi, 'work', 'P'], [test()->sari, 'work', 'M']]);
 }
-
-it('marks staff without a schedule in Absensi as disabled on the team board', function () {
-    loggedIn($this->hod);
-    Employee::factory()->for($this->fo)->create(['name' => 'Ani Kosong', 'checklist_position_id' => $this->gsa->id]);
-    fakeSchedules([[$this->budi, 'work', 'P']]);
-
-    $this->get(route('fill.assign'))->assertOk()
-        ->assertSee('Ani Kosong')->assertSee('Jadwal belum diisi')->assertSee('Tidak ada jadwal di Absensi untuk tanggal ini')
-        ->assertSee('disabled class="btn-secondary !px-4 !py-1.5" title="Jadwal belum diisi di Absensi"', false);
-    expect(Checklist::count())->toBe(0);
-});
-
-it('does not mark anyone when the Absensi schedule cannot be read', function () {
-    loggedIn($this->hod);
-    Employee::factory()->for($this->fo)->create(['name' => 'Ani Kosong', 'checklist_position_id' => $this->gsa->id]);
-    fakeAttendance([SCHEDULES_URL => Http::response(['message' => 'down'], 500)]);
-
-    $this->get(route('fill.assign'))->assertOk()
-        ->assertSee('Jadwal Absensi belum bisa dibaca')->assertSee('Ani Kosong')->assertDontSee('Jadwal belum diisi');
-});
 

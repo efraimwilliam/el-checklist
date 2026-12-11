@@ -161,6 +161,7 @@ Route::middleware(['auth', EnsureActiveSession::class, VerifySsoSession::class])
     Route::post('/checklist/atur/mulai', [PlanController::class, 'start'])->name('fill.plan.start');
     Route::delete('/checklists/{checklist}/rencana', [PlanController::class, 'destroy'])->name('checklists.plan.destroy');
     Route::post('/isi/mulai', [FillController::class, 'start'])->name('fill.start');
+    Route::post('/isi/jabatan', [FillController::class, 'startPosition'])->name('fill.position');
     Route::post('/isi/semua', [BulkAssignController::class, 'store'])->name('fill.assign-all');
     Route::put('/isi/otomatis/{department}', [BulkAssignController::class, 'auto'])->name('fill.auto-assign');
     Route::get('/checklists', [ChecklistController::class, 'index'])->name('checklists.index');

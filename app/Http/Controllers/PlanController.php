@@ -33,7 +33,7 @@ class PlanController extends Controller
             return redirect()->route('fill.assign', $back)->withErrors(['plan' => __('Checklist ini sudah ada isiannya, jadi tidak bisa dihapus.')]);
         }
 
-        $label = $checklist->employee->name.' · '.$checklist->position_name;
+        $label = $checklist->title().' · '.$checklist->position_name;
         $checklist->delete();
         AuditLogger::record('checklist.hapus_rencana', 'Checklist', $checklist->id, $label);
 

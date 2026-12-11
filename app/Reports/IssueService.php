@@ -67,15 +67,15 @@ class IssueService
             ->selectRaw("c.date, count(i.id) as total, coalesce(sum(i.status = 'done'), 0) as done, coalesce(sum(i.status = 'pending'), 0) as pending, coalesce(sum(i.status = 'ongoing'), 0) as ongoing, coalesce(sum(i.status is null), 0) as blank")
             ->get()->map(fn ($r) => ['date' => $r->date, 'total' => (int) $r->total, 'done' => (int) $r->done, 'pending' => (int) $r->pending, 'ongoing' => (int) $r->ongoing, 'blank' => (int) $r->blank])->all();
 
-        $staff = $base()->join('employees as e', 'e.id', '=', 'c.employee_id')->groupBy('c.employee_id', 'e.name')
-            ->selectRaw("e.name, count(i.id) as total, coalesce(sum(i.status = 'pending'), 0) as pending, coalesce(sum(i.status = 'ongoing'), 0) as ongoing, coalesce(sum(i.status is null), 0) as blank")
-            ->havingRaw('pending + ongoing + blank > 0')->orderByDesc('pending')->orderBy('e.name')->get()
+        $staff = $base()->leftJoin('employees as e', 'e.id', '=', 'c.employee_id')->groupBy('c.employee_id', 'c.position_name', 'e.name')
+            ->selectRaw("coalesce(e.name, c.position_name) as name, count(i.id) as total, coalesce(sum(i.status = 'pending'), 0) as pending, coalesce(sum(i.status = 'ongoing'), 0) as ongoing, coalesce(sum(i.status is null), 0) as blank")
+            ->havingRaw('pending + ongoing + blank > 0')->orderByDesc('pending')->orderBy('name')->get()
             ->map(fn ($r) => ['name' => $r->name, 'total' => (int) $r->total, 'pending' => (int) $r->pending, 'ongoing' => (int) $r->ongoing, 'blank' => (int) $r->blank])->all();
 
-        $events = $base()->join('employees as e', 'e.id', '=', 'c.employee_id')
+        $events = $base()->leftJoin('employees as e', 'e.id', '=', 'c.employee_id')
             ->where(fn ($q) => $q->whereNull('i.status')->orWhere('i.status', '!=', 'done'))
             ->orderByDesc('c.date')->orderByDesc('i.id')->limit(200)
-            ->get(['c.id as checklist_id', 'c.date', 'e.name as employee', 'i.status', 'i.note'])
+            ->get(['c.id as checklist_id', 'c.date', DB::raw('coalesce(e.name, c.position_name) as employee'), 'i.status', 'i.note'])
             ->map(fn ($r) => ['checklist_id' => (int) $r->checklist_id, 'date' => $r->date, 'employee' => $r->employee, 'status' => $r->status, 'note' => $r->note])->all();
 
         return ['trend' => $trend, 'staff' => $staff, 'events' => $events, 'total' => array_sum(array_column($trend, 'total'))];
@@ -88,11 +88,11 @@ class IssueService
      */
     public function chronic(array $ids, array $range, ?int $departmentId = null, ?string $search = null): array
     {
-        $rows = $this->items($ids, $range, $departmentId)->join('employees as e', 'e.id', '=', 'c.employee_id')
-            ->when($this->like($search), fn ($q, $like) => $q->where(fn ($w) => $w->where('i.title', 'like', $like)->orWhere('e.name', 'like', $like)))
+        $rows = $this->items($ids, $range, $departmentId)->leftJoin('employees as e', 'e.id', '=', 'c.employee_id')
+            ->when($this->like($search), fn ($q, $like) => $q->where(fn ($w) => $w->where('i.title', 'like', $like)->orWhereRaw('coalesce(e.name, c.position_name) like ?', [$like])))
             ->where('i.status', 'pending')
             ->orderBy('c.date')
-            ->get(['c.employee_id', 'e.name as employee', 'c.department_id', 'c.position_name', 'i.title', 'c.date']);
+            ->get(['c.employee_id', DB::raw('coalesce(e.name, c.position_name) as employee'), 'c.department_id', 'c.position_name', 'i.title', 'c.date']);
         $names = Department::whereIn('id', $rows->pluck('department_id'))->pluck('name', 'id');
 
         return $rows->groupBy(fn ($r) => $r->employee_id.'|'.$r->department_id.'|'.$r->position_name.'|'.$r->title)
@@ -155,11 +155,11 @@ class IssueService
      */
     public function reasons(array $ids, array $range, ?int $departmentId = null, ?string $search = null, int $limit = 100): array
     {
-        return $this->items($ids, $range, $departmentId)->join('employees as e', 'e.id', '=', 'c.employee_id')->join('departments as d', 'd.id', '=', 'c.department_id')
+        return $this->items($ids, $range, $departmentId)->leftJoin('employees as e', 'e.id', '=', 'c.employee_id')->join('departments as d', 'd.id', '=', 'c.department_id')
             ->where('i.status', 'pending')->whereNotNull('i.note')->where('i.note', '!=', '')
-            ->when($this->like($search), fn ($q, $like) => $q->where(fn ($w) => $w->where('i.note', 'like', $like)->orWhere('i.title', 'like', $like)->orWhere('e.name', 'like', $like)))
+            ->when($this->like($search), fn ($q, $like) => $q->where(fn ($w) => $w->where('i.note', 'like', $like)->orWhere('i.title', 'like', $like)->orWhereRaw('coalesce(e.name, c.position_name) like ?', [$like])))
             ->orderByDesc('c.date')->orderByDesc('i.id')->limit($limit)
-            ->get(['c.id as checklist_id', 'c.date', 'e.name as employee', 'd.name as department', 'c.position_name as position', 'i.title', 'i.note'])
+            ->get(['c.id as checklist_id', 'c.date', DB::raw('coalesce(e.name, c.position_name) as employee'), 'd.name as department', 'c.position_name as position', 'i.title', 'i.note'])
             ->map(fn ($r) => (array) $r)->all();
     }
 
@@ -173,14 +173,14 @@ class IssueService
     {
         $today = CarbonImmutable::today();
         $rows = $this->items($ids, $range, $departmentId)
-            ->join('employees as e', 'e.id', '=', 'c.employee_id')->join('departments as d', 'd.id', '=', 'c.department_id')
+            ->leftJoin('employees as e', 'e.id', '=', 'c.employee_id')->join('departments as d', 'd.id', '=', 'c.department_id')
             ->leftJoin('issue_followups as f', 'f.checklist_item_id', '=', 'i.id')
             ->where('i.status', 'pending')
-            ->when($this->like($search), fn ($q, $like) => $q->where(fn ($w) => $w->where('i.title', 'like', $like)->orWhere('i.note', 'like', $like)->orWhere('e.name', 'like', $like)))
-            ->selectRaw("i.id as item_id, c.id as checklist_id, c.date, c.department_id, e.name as employee, d.name as department, c.position_name as position, i.title, i.note,
+            ->when($this->like($search), fn ($q, $like) => $q->where(fn ($w) => $w->where('i.title', 'like', $like)->orWhere('i.note', 'like', $like)->orWhereRaw('coalesce(e.name, c.position_name) like ?', [$like])))
+            ->selectRaw("i.id as item_id, c.id as checklist_id, c.date, c.department_id, coalesce(e.name, c.position_name) as employee, d.name as department, c.position_name as position, i.title, i.note,
                 f.status as followup, f.note as followup_note,
-                exists (select 1 from checklist_items i2 join checklists c2 on c2.id = i2.checklist_id where c2.employee_id = c.employee_id and i2.title = i.title and c2.date > c.date and i2.status = 'done') as auto_done")
-            ->when(! $includeResolved, fn ($q) => $q->whereRaw("coalesce(f.status, 'open') <> 'resolved'")->whereRaw("not exists (select 1 from checklist_items i3 join checklists c3 on c3.id = i3.checklist_id where c3.employee_id = c.employee_id and i3.title = i.title and c3.date > c.date and i3.status = 'done')"))
+                exists (select 1 from checklist_items i2 join checklists c2 on c2.id = i2.checklist_id where (c2.employee_id = c.employee_id or (c.employee_id is null and c2.employee_id is null and c2.position_id = c.position_id)) and i2.title = i.title and c2.date > c.date and i2.status = 'done') as auto_done")
+            ->when(! $includeResolved, fn ($q) => $q->whereRaw("coalesce(f.status, 'open') <> 'resolved'")->whereRaw("not exists (select 1 from checklist_items i3 join checklists c3 on c3.id = i3.checklist_id where (c3.employee_id = c.employee_id or (c.employee_id is null and c3.employee_id is null and c3.position_id = c.position_id)) and i3.title = i.title and c3.date > c.date and i3.status = 'done')"))
             ->orderBy('c.date')->orderBy('i.id')->limit($limit)->get();
 
         return $rows->map(fn ($r) => [

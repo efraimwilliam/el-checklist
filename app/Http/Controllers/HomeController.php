@@ -8,11 +8,11 @@ use Illuminate\Http\Request;
 
 class HomeController extends Controller
 {
-    /** Staff ke checklist hari ini; HOD / HR / GM / Administrator ke dashboard progres checklist per departemen. */
+    /** Staff dan HOD / supervisor (yang mengisi checklist tiap hari) ke Checklist hari ini; HR / GM / Administrator ke dashboard. */
     public function __invoke(Request $request): RedirectResponse
     {
         return match ($request->user()->role) {
-            Role::Staff => redirect()->route('checklists.today'),
+            Role::Staff, Role::Hod => redirect()->route('checklists.today'),
             default => redirect()->route('dashboard'),
         };
     }

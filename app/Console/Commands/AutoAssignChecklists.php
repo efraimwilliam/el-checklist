@@ -2,16 +2,14 @@
 
 namespace App\Console\Commands;
 
-use App\Attendance\AttendanceUnavailable;
 use App\Checklists\BulkAssignService;
 use App\Models\Department;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Log;
 
 /**
  * Pembuatan otomatis checklist harian. Dijalankan tiap 5 menit; tiap departemen yang jam otomatisnya (WITA) sudah lewat dan belum
- * dijalankan hari ini dibuatkan checklistnya. Gagal membaca jadwal = dicoba lagi 5 menit kemudian, tidak ditandai selesai.
+ * dijalankan hari ini dibuatkan checklistnya. Satu checklist per jabatan aktif yang punya tugas.
  */
 class AutoAssignChecklists extends Command
 {
@@ -29,14 +27,7 @@ class AutoAssignChecklists extends Command
             ->get()->filter(fn (Department $department) => substr((string) $department->auto_assign_at, 0, 5) <= $now);
 
         foreach ($due as $department) {
-            try {
-                $summary = $service->run([$department->id], $today, null);
-            } catch (AttendanceUnavailable $e) {
-                Log::warning('Auto-assign checklist gagal membaca jadwal', ['department' => $department->code, 'message' => $e->getMessage()]);
-                $this->warn("{$department->name}: jadwal belum bisa dibaca, dicoba lagi nanti.");
-
-                continue;
-            }
+            $summary = $service->run([$department->id], $today, null);
             $department->update(['auto_assigned_on' => $today]);
             $this->info("{$department->name}: {$summary['created']} dibuat, {$summary['existing']} sudah ada.");
         }

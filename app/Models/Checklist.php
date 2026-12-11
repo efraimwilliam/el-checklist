@@ -27,6 +27,17 @@ class Checklist extends Model
         return $this->belongsTo(Employee::class);
     }
 
+    /** Checklist per jabatan tidak punya pegawai: judulnya nama jabatan. Checklist lama per staff: nama staff. */
+    public function title(): string
+    {
+        return $this->employee?->name ?? $this->position_name;
+    }
+
+    public function isPerPosition(): bool
+    {
+        return $this->employee_id === null;
+    }
+
     public function department(): BelongsTo
     {
         return $this->belongsTo(Department::class);

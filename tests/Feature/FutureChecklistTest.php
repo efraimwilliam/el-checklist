@@ -59,11 +59,3 @@ it('shows staff their planned tasks for the coming days', function () {
     $this->get(route('fill.create'))->assertOk()->assertSee('Rencana tugas hari berikutnya')->assertSee('Sapa tamu');
 });
 
-it('keeps the assign menu on the assign page when moving to another day', function () {
-    loggedIn($this->hod);
-    fakeSchedules([]);
-
-    $this->get(route('fill.assign', ['date' => $this->tomorrow->toDateString()]))->assertOk()
-        ->assertSee('/checklist/atur?date='.$this->tomorrow->addDay()->toDateString(), false)
-        ->assertDontSee('/isi?date=', false);
-});

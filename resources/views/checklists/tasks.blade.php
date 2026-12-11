@@ -2,7 +2,7 @@
     <a href="{{ route('checklists.fill', $checklist) }}" class="link-back"><span aria-hidden="true">‹</span> {{ __('Kembali ke checklist') }}</a>
     <h1 class="mb-1 mt-2 text-page">{{ __('Atur tugas hari ini') }}</h1>
     <p class="text-sm text-slate-500">
-        {{ $checklist->employee->name }} · {{ $checklist->position_name }} · {{ $checklist->date->translatedFormat('d M Y') }}
+        {{ $checklist->title() }} · {{ $checklist->position_name }} · {{ $checklist->date->translatedFormat('d M Y') }}
     </p>
     <p class="mb-5 mt-3 max-w-2xl text-sm text-slate-600">
         {{ __('Tugas awal diambil dari Atur tugas pegawai. Hilangkan centang untuk tugas yang tidak dikerjakan hari ini, atau centang untuk menambahkannya. Tugas yang sudah diisi tidak bisa dihapus.') }}

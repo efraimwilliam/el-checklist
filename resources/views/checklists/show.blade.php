@@ -1,4 +1,4 @@
-<x-app-layout :title="'Checklist '.$checklist->employee->name">
+<x-app-layout :title="'Checklist '.$checklist->title()">
     @php
         $counts = $checklist->counts();
         $total = $checklist->items->count();
@@ -9,31 +9,32 @@
     <div class="card mb-4 p-5">
         <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
-                <h1 class="text-page">{{ $checklist->employee->name }}</h1>
-                <p class="mt-1 text-sm text-slate-500">{{ $checklist->position_name }} · {{ $checklist->department->name }}</p>
+                <h1 class="text-page">{{ $checklist->title() }}</h1>
+                <p class="mt-1 text-sm text-slate-500">@unless ($checklist->isPerPosition()){{ $checklist->position_name }} · @endunless{{ $checklist->department->name }}</p>
             </div>
-            <x-status-badge :status="$checklist->status" />
+            @if ($checklist->isReviewed() || $checklist->isHodReviewed())
+                <x-status-badge :status="$checklist->status" />
+            @else
+                <span class="{{ $checklist->isComplete() ? 'pill-done' : 'pill-neutral' }}">{{ $checklist->isComplete() ? __('Lengkap') : __('Belum lengkap') }}</span>
+            @endif
         </div>
 
         <dl class="mt-4 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
             <div><dt class="label !mb-0.5">{{ __('Tanggal') }}</dt><dd>{{ $checklist->date->translatedFormat('d M Y') }}</dd></div>
-            <div><dt class="label !mb-0.5">{{ __('Dicek oleh') }}</dt><dd>{{ $checklist->checked_by ?? 'Diisi sendiri' }}</dd></div>
+            @unless ($checklist->isPerPosition())
+                <div><dt class="label !mb-0.5">{{ __('Dicek oleh') }}</dt><dd>{{ $checklist->checked_by ?? 'Diisi sendiri' }}</dd></div>
+            @endunless
             <div>
                 <dt class="label !mb-0.5">{{ __('Skor') }}</dt>
                 <dd><span class="font-display text-2xl {{ $scoreClass }}">{{ $score !== null ? $score.'%' : '—' }}</span> <span class="text-slate-500">({{ $counts['done'] }}/{{ $total }} Done)</span></dd>
             </div>
             <div><dt class="label !mb-0.5">{{ __('Disimpan') }}</dt><dd>{{ $checklist->updated_at->format('Y-m-d H:i:s') }}@if ($checklist->filler) <span class="text-slate-500">oleh {{ $checklist->filler->name() }}</span>@endif</dd></div>
-            <div class="lg:col-span-4">
-                <dt class="label !mb-0.5">{{ __('Review') }}</dt>
-                <dd>
-                    @if ($checklist->isReviewed() || $checklist->isHodReviewed())
-                        {{ $checklist->status->label() }} {{ $checklist->reviewer?->name() ?? '—' }}, {{ $checklist->reviewed_at?->format('d M Y H:i') }}
-                        @if ($checklist->isHodReviewed()) <span class="text-slate-500">· {{ __('terkunci untuk HOD dan staff; GM atau HR masih bisa mereview') }}</span> @endif
-                    @else
-                        {{ __('Belum direview') }}
-                    @endif
-                </dd>
-            </div>
+            @if ($checklist->isReviewed() || $checklist->isHodReviewed())
+                <div class="lg:col-span-4">
+                    <dt class="label !mb-0.5">{{ __('Review') }}</dt>
+                    <dd>{{ $checklist->status->label() }} {{ $checklist->reviewer?->name() ?? '—' }}, {{ $checklist->reviewed_at?->format('d M Y H:i') }}</dd>
+                </div>
+            @endif
         </dl>
 
         <div class="mt-4 flex flex-wrap gap-2">
@@ -119,7 +120,7 @@
             @endif
         </div>
         @if (! $checklist->isReviewed() && ! $checklist->isComplete())
-            <p class="text-sm text-amber-800">Belum lengkap ({{ $checklist->answeredCount() }} / {{ $total }} tugas terisi). Belum bisa direview.</p>
+            <p class="text-sm text-amber-800">Belum lengkap ({{ $checklist->answeredCount() }} / {{ $total }} tugas terisi).</p>
         @elseif ($canReview)
             <form method="POST" action="{{ route('checklists.review', $checklist) }}">
                 @csrf
@@ -137,7 +138,7 @@
     @php($owner = $checklist->employee?->user)
     @include('chat.partials.share-dialog', [
         'action' => route('chat.share-checklist', $checklist),
-        'subtitle' => ($checklist->employee?->name ?? '—').' · '.$checklist->position_name.' · '.$checklist->date->format('d M Y'),
+        'subtitle' => $checklist->title().' · '.$checklist->position_name.' · '.$checklist->date->format('d M Y'),
         'preselect' => $owner && $owner->id !== auth()->id() ? [$owner->id] : [],
     ])
 </x-app-layout>

@@ -2,8 +2,6 @@
 
 namespace App\Reports;
 
-use App\Attendance\AttendanceApiService;
-use App\Attendance\AttendanceUnavailable;
 use App\Checklists\DashboardService;
 use App\Enums\ChecklistStatus;
 use App\Models\Checklist;
@@ -22,7 +20,7 @@ use Illuminate\Support\Facades\DB;
  */
 class ReportService
 {
-    public function __construct(private DashboardService $dashboard, private AttendanceApiService $attendance) {}
+    public function __construct(private DashboardService $dashboard) {}
 
     /** @return array<string, mixed> */
     public function build(User $user, CarbonImmutable $from, CarbonImmutable $to): array
@@ -34,8 +32,8 @@ class ReportService
         $range = [$from->toDateString(), $to->toDateString()];
 
         $checklists = Checklist::with('items.photos')->whereIn('department_id', $ids)->whereBetween('date', $range)->get();
-        $employees = Employee::where('is_active', true)->whereIn('department_id', $ids)->orderBy('name')->get(['id', 'name', 'department_id', 'external_id']);
-        $missing = $this->missingStaff($employees, $checklists, $from, $to);
+        // Checklist per jabatan (bukan per staff), jadi "staff tanpa checklist" tidak dihitung lagi.
+        $missing = ['rows' => [], 'checked' => true];
 
         $rows = $departments->map(function (Department $department) use ($checklists, $missing) {
             $mine = $checklists->where('department_id', $department->id);
@@ -89,41 +87,6 @@ class ReportService
         return Department::where('is_active', true)->when($allowed !== null, fn ($q) => $q->whereIn('id', $allowed))->pluck('id')->all();
     }
 
-    /**
-     * Staff yang masuk kerja (jadwal "work" di Absensi) tetapi belum punya checklist pada hari itu.
-     * Libur, cuti, dan yang belum punya jadwal tidak dihitung. Bila Absensi tidak terbaca, semua yang belum punya checklist dihitung.
-     *
-     * @return array{rows: array<int, list<array{name: string, date: string}>>, checked: bool}
-     */
-    private function missingStaff($employees, Collection $checklists, CarbonImmutable $from, CarbonImmutable $to): array
-    {
-        $have = $checklists->mapWithKeys(fn (Checklist $c) => [$c->employee_id.'|'.$c->date->toDateString() => true])->all();
-        $rows = [];
-        $available = true;
-
-        for ($day = $from; $day->lte($to); $day = $day->addDay()) {
-            $schedules = null;
-            if ($available) {
-                try {
-                    $schedules = $this->attendance->schedules($day);
-                } catch (AttendanceUnavailable) {
-                    $available = false;
-                }
-            }
-            foreach ($employees as $employee) {
-                if ($schedules !== null && ($schedules[$employee->external_id]['status'] ?? null) !== 'work') {
-                    continue;
-                }
-                if (isset($have[$employee->id.'|'.$day->toDateString()])) {
-                    continue;
-                }
-                $rows[$employee->department_id][] = ['name' => $employee->name, 'date' => $day->toDateString()];
-            }
-        }
-
-        return ['rows' => $rows, 'checked' => $available];
-    }
-
     /** Checklist lengkap yang belum direview lebih dari 2 hari (sebelum rentang juga dihitung). */
     private function backlog(array $ids): int
     {
@@ -142,7 +105,7 @@ class ReportService
             ->map(fn (ChecklistItem $item) => [
                 'title' => $item->title,
                 'note' => $item->note,
-                'employee' => $item->checklist->employee->name,
+                'employee' => $item->checklist->title(),
                 'department' => $item->checklist->department->name,
                 'date' => $item->checklist->date,
             ])->all();
@@ -166,13 +129,13 @@ class ReportService
     /** Skor per staff: 10 terendah (minimal satu checklist), beserta jumlah staff yang dinilai. */
     private function staffScores(array $ids, array $range): array
     {
-        $rows = $this->itemsQuery($ids, $range)->groupBy('c.employee_id')
-            ->selectRaw("c.employee_id, count(distinct c.id) as checklists, count(i.id) as items, coalesce(sum(i.status = 'done'), 0) as done, coalesce(sum(i.status = 'pending'), 0) as pending")
+        $rows = $this->itemsQuery($ids, $range)->groupBy('c.employee_id', 'c.position_name')
+            ->selectRaw("c.employee_id, c.position_name, count(distinct c.id) as checklists, count(i.id) as items, coalesce(sum(i.status = 'done'), 0) as done, coalesce(sum(i.status = 'pending'), 0) as pending")
             ->get();
         $names = Employee::whereIn('id', $rows->pluck('employee_id'))->pluck('name', 'id');
 
         return $rows->map(fn ($r) => [
-            'name' => $names[$r->employee_id] ?? '',
+            'name' => $names[$r->employee_id] ?? $r->position_name,
             'checklists' => (int) $r->checklists,
             'score' => $r->items ? (int) round($r->done / $r->items * 100) : null,
             'pending' => (int) $r->pending,
@@ -184,13 +147,13 @@ class ReportService
     {
         $rows = $this->itemsQuery($ids, $range)
             ->where(fn ($q) => $q->whereNull('i.status')->orWhere('i.status', 'pending'))
-            ->groupBy('c.employee_id', 'i.title')
-            ->selectRaw('c.employee_id, i.title, count(*) as times, sum(i.status is null) as blank')
+            ->groupBy('c.employee_id', 'c.position_name', 'i.title')
+            ->selectRaw('c.employee_id, c.position_name, i.title, count(*) as times, sum(i.status is null) as blank')
             ->having('times', '>=', 2)->orderByDesc('times')->limit(10)->get();
         $names = Employee::whereIn('id', $rows->pluck('employee_id'))->pluck('name', 'id');
 
         return $rows->map(fn ($r) => [
-            'employee' => $names[$r->employee_id] ?? '',
+            'employee' => $names[$r->employee_id] ?? $r->position_name,
             'title' => $r->title,
             'times' => (int) $r->times,
             'blank' => (int) $r->blank,

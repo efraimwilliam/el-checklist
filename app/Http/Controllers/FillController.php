@@ -37,13 +37,78 @@ class FillController extends Controller
     /** Menu "Isi checklist": HOD / HR / Administrator mengisi checklist harian yang sudah dibuat. Staff melihat checklistnya sendiri. */
     public function create(Request $request, AttendanceApiService $attendance): View
     {
-        return $this->board($request, $attendance, 'fill');
+        return $request->user()->role === Role::Staff ? $this->board($request, $attendance, 'fill') : $this->positionBoard($request);
     }
 
-    /** Menu "Checklist": atur tugas karyawan untuk hari itu (buat checklist, atur tugas hari ini). Tidak mengisi isian. */
-    public function assign(Request $request, AttendanceApiService $attendance): View
+    /** Menu lama "Atur checklist": checklist kini per jabatan dan dibuat sendiri, jadi cukup satu papan Isi checklist. */
+    public function assign(Request $request): RedirectResponse
     {
-        return $this->board($request, $attendance, 'assign');
+        return redirect()->route('fill.create', $request->only('date', 'department'));
+    }
+
+    /**
+     * Papan "Checklist hari ini" (HOD / supervisor / HR / Administrator): satu kartu per jabatan aktif yang punya tugas di departemen itu.
+     * Kartu yang checklistnya belum dibuat (jam otomatis belum tiba) dibuatkan saat diketuk.
+     */
+    private function positionBoard(Request $request): View
+    {
+        Gate::authorize('fill-checklists');
+        $user = $request->user();
+        $today = CarbonImmutable::today();
+        $date = $this->date($request->query('date')) ?? $today;
+        if ($date->gt($today)) {
+            $date = $today;
+        }
+        $allowedIds = $user->accessibleDepartmentIds();
+        $departments = Department::where('is_active', true)->when($allowedIds !== null, fn ($q) => $q->whereIn('id', $allowedIds))
+            ->whereHas('positions', fn ($q) => $q->where('is_active', true)->whereHas('tasks', fn ($t) => $t->where('is_active', true)))
+            ->orderBy('sort')->orderBy('name')->get();
+        $department = $departments->firstWhere('id', (int) $request->query('department'))
+            ?? $departments->firstWhere('id', $user->employee?->department_id)
+            ?? $departments->first();
+
+        $cards = collect();
+        if ($department) {
+            $positions = Position::where('department_id', $department->id)->where('is_active', true)
+                ->withCount(['tasks as active_tasks_count' => fn ($q) => $q->where('is_active', true)])
+                ->orderBy('sort')->orderBy('name')->get()->filter(fn (Position $p) => $p->active_tasks_count > 0);
+            $day = Checklist::with('items.parameters', 'items.photos', 'filler.employee')->whereNull('employee_id')
+                ->where('department_id', $department->id)->whereDate('date', $date)->get()->keyBy('position_id');
+            $cards = $positions->map(function (Position $position) use ($day) {
+                $checklist = $day->get($position->id);
+                $total = $checklist?->items->count() ?? $position->active_tasks_count;
+                $filled = $checklist?->answeredCount() ?? 0;
+
+                return [
+                    'position' => $position,
+                    'checklist' => $checklist,
+                    'total' => $total,
+                    'filled' => $filled,
+                    'state' => match (true) {
+                        ! $checklist || $filled === 0 => 'empty',
+                        $checklist->isComplete() => 'complete',
+                        default => 'partial',
+                    },
+                ];
+            })->values();
+        }
+
+        return view('checklists.positions', compact('departments', 'department', 'cards', 'date', 'today'));
+    }
+
+    /** Membuka (atau membuat) checklist jabatan + tanggal itu, lalu langsung ke halaman isi. */
+    public function startPosition(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'position' => ['required', 'integer', 'exists:positions,id'],
+            'date' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.CarbonImmutable::today()->toDateString()],
+        ]);
+        $position = Position::findOrFail($data['position']);
+        Gate::authorize('fillPosition', [Checklist::class, $position]);
+
+        $checklist = $this->service->startForPosition($position, CarbonImmutable::parse($data['date']), $request->user());
+
+        return redirect()->route('checklists.fill', $checklist);
     }
 
     private function board(Request $request, AttendanceApiService $attendance, string $menu): View

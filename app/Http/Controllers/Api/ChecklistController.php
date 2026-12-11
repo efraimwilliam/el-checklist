@@ -129,7 +129,7 @@ class ChecklistController extends Controller
             'status' => $checklist->status->value,
             'can_edit' => $user->can('update', $checklist),
             'can_review' => $user->can('review', $checklist),
-            'employee' => $checklist->employee?->name,
+            'employee' => $checklist->title(),
             'updated_at' => $checklist->updated_at?->toIso8601String(),
             'progress' => $this->service->progress($checklist),
         ];

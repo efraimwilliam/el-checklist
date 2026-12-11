@@ -26,7 +26,7 @@ class AlignDepartmentTasks extends Command
         Checklist::with('employee')->where('status', ChecklistStatus::Saved)
             ->orderBy('date')->chunkById(200, function ($batch) use ($checklists, $apply, &$checklistCount, &$taskCount) {
                 foreach ($batch as $checklist) {
-                    if ($checklist->employee->custom_tasks) {
+                    if (! $checklist->employee || $checklist->employee->custom_tasks) {
                         continue;
                     }
                     if (! $apply) {

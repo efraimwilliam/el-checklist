@@ -49,7 +49,7 @@ final class ExcelReport
                 return [
                     ExcelDate::dateTimeToExcel(Date::instance($checklist->date)),
                     $checklist->department->name,
-                    $checklist->employee->name,
+                    $checklist->title(),
                     $checklist->position_name,
                     $checklist->score() ?? '',
                     $counts['done'],

@@ -43,6 +43,16 @@ class ChecklistPolicy
         };
     }
 
+    /** Checklist per jabatan: HOD / supervisor (peran HOD) di departemennya, HR dan Administrator semua departemen. */
+    public function fillPosition(User $user, Position $position): bool
+    {
+        return $position->is_active && match ($user->role) {
+            Role::Admin, Role::Hr => true,
+            Role::Hod => $user->canAccessDepartment($position->department_id),
+            Role::Staff, Role::Gm => false,
+        };
+    }
+
     /** Mengisi checklist (isian, catatan, foto). Hari yang akan datang hanya kalau Administrator mengaktifkannya. */
     public function update(User $user, Checklist $checklist): bool
     {
@@ -81,6 +91,9 @@ class ChecklistPolicy
      */
     public function review(User $user, Checklist $checklist): bool
     {
+        // Hotel memakai checklist tanpa langkah review: lengkap = selesai (keputusan 2026-12-11). Hapus baris ini untuk menghidupkan review lagi.
+        return false;
+
         if ($checklist->isReviewed() || ! $checklist->isComplete()) {
             return false;
         }
@@ -112,6 +125,6 @@ class ChecklistPolicy
 
     private function owns(User $user, Checklist $checklist): bool
     {
-        return $checklist->employee_id === $user->employee_id;
+        return $checklist->employee_id !== null && $checklist->employee_id === $user->employee_id;
     }
 }

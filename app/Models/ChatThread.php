@@ -112,7 +112,7 @@ class ChatThread extends Model
             return __('Kendala').' · '.($this->issue?->placeTitle() ?? '#'.$this->room_issue_id);
         }
         if ($this->checklist_id) {
-            return __('Checklist').' · '.($this->checklist?->employee?->name ?? '—').' · '.$this->checklist?->date?->format('d M Y');
+            return __('Checklist').' · '.($this->checklist?->title() ?? '—').' · '.$this->checklist?->date?->format('d M Y');
         }
 
         return __('Obrolan');

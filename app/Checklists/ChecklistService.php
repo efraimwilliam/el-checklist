@@ -98,6 +98,60 @@ class ChecklistService
         }
     }
 
+    /** Checklist per jabatan (tanpa pegawai) untuk tanggal itu. */
+    public function findForPosition(Position $position, CarbonImmutable $date): ?Checklist
+    {
+        return Checklist::whereNull('employee_id')->where('position_id', $position->id)->whereDate('date', $date)->first();
+    }
+
+    /**
+     * Tugas aktif jabatan itu saja.
+     *
+     * @return Collection<int, Task>
+     */
+    public function positionTasks(Position $position): Collection
+    {
+        return $position->tasks()->where('is_active', true)->orderBy('sort')->orderBy('id')->with('parameters')->get();
+    }
+
+    /** Membuka checklist jabatan + tanggal itu, atau membuatnya (semua tugas jabatan, belum diisi). Diisi HOD / supervisor / Administrator. */
+    public function startForPosition(Position $position, CarbonImmutable $date, ?User $by): Checklist
+    {
+        try {
+            return DB::transaction(function () use ($position, $date, $by) {
+                if ($existing = $this->findForPosition($position, $date)) {
+                    return $existing;
+                }
+
+                $checklist = Checklist::create([
+                    'employee_id' => null,
+                    'department_id' => $position->department_id,
+                    'position_id' => $position->id,
+                    'position_name' => $position->name,
+                    'date' => $date->toDateString(),
+                    'status' => ChecklistStatus::Saved,
+                    'filled_by' => $by?->id,
+                    'assigned_at' => now(),
+                ]);
+                $tasks = $this->positionTasks($position)->values();
+                $items = $checklist->items()->createMany($tasks->map(fn (Task $task, int $i) => [
+                    'task_id' => $task->id,
+                    'section' => $task->section,
+                    'title' => $task->title,
+                    'standard' => $task->standard,
+                    'sort' => $i + 1,
+                ])->all());
+                foreach ($items as $i => $item) {
+                    $item->parameters()->createMany($this->snapshotParameters($tasks[$i]));
+                }
+
+                return $checklist;
+            });
+        } catch (UniqueConstraintViolationException) {
+            return $this->findForPosition($position, $date);
+        }
+    }
+
     /** Status tunggal (Done / Ongoing / Pending) untuk tugas yang punya parameter Status. Status kosong (null) berarti belum diisi. */
     public function saveItem(ChecklistItem $item, ?string $status, ?string $note, User $by): void
     {
@@ -222,7 +276,7 @@ class ChecklistService
     private function touch(Checklist $checklist, User $by): void
     {
         // Checklist yang dibuatkan sekaligus belum punya pemeriksa: atasan yang pertama mengisinya (bukan stafnya sendiri) tercatat sebagai pemeriksa.
-        if ($checklist->assigned_at && $checklist->checked_by === null && $by->role !== Role::Staff && $by->employee_id !== $checklist->employee_id) {
+        if ($checklist->assigned_at && $checklist->checked_by === null && $by->role !== Role::Staff && ($checklist->employee_id === null || $by->employee_id !== $checklist->employee_id)) {
             $checklist->checked_by = $by->name();
         }
         $checklist->forceFill(['filled_by' => $by->id])->save();
@@ -246,8 +300,8 @@ class ChecklistService
     {
         $checklist->loadMissing(['employee', 'items.parameters', 'items.photos']);
         $position = Position::findOrFail($checklist->position_id);
-        // Tugas bawaan pegawai, ditambah tugas jabatan lain di departemen yang sama (dikerjakan hari ini).
-        $defaults = $this->tasksFor($checklist->employee, $position)->merge($this->departmentTasks($position->department_id))->unique('id')->keyBy('id');
+        // Tugas bawaan pegawai (atau jabatan), ditambah tugas jabatan lain di departemen yang sama (dikerjakan hari ini).
+        $defaults = ($checklist->employee ? $this->tasksFor($checklist->employee, $position) : $this->positionTasks($position))->merge($this->departmentTasks($position->department_id))->unique('id')->keyBy('id');
         $wanted = collect($taskIds)->map(fn ($id) => (int) $id)->filter(fn (int $id) => $defaults->has($id))->unique()->values();
 
         $added = 0;
@@ -278,7 +332,7 @@ class ChecklistService
         });
 
         if ($added || $removed) {
-            AuditLogger::record('checklist.tugas', 'Checklist', $checklist->id, $checklist->employee->name.' · '.$checklist->position_name, ['ditambah' => $added, 'dihapus' => $removed]);
+            AuditLogger::record('checklist.tugas', 'Checklist', $checklist->id, $checklist->title().' · '.$checklist->date->toDateString(), ['ditambah' => $added, 'dihapus' => $removed]);
             $this->touch($checklist, $by);
         }
 
@@ -292,7 +346,8 @@ class ChecklistService
     public function addDepartmentTasks(Checklist $checklist): int
     {
         $checklist->loadMissing(['employee', 'items']);
-        if ($checklist->employee->custom_tasks) {
+        // Checklist per jabatan hanya berisi tugas jabatannya.
+        if (! $checklist->employee || $checklist->employee->custom_tasks) {
             return 0;
         }
 
@@ -303,7 +358,7 @@ class ChecklistService
         }
 
         DB::transaction(fn () => $missing->each(fn (Task $task) => $this->addItem($checklist, $task)));
-        AuditLogger::record('checklist.tugas', 'Checklist', $checklist->id, $checklist->employee->name.' · '.$checklist->position_name, ['ditambah' => $missing->count(), 'sebab' => 'satu daftar departemen']);
+        AuditLogger::record('checklist.tugas', 'Checklist', $checklist->id, $checklist->title().' · '.$checklist->position_name, ['ditambah' => $missing->count(), 'sebab' => 'satu daftar departemen']);
 
         return $missing->count();
     }

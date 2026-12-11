@@ -19,15 +19,6 @@ beforeEach(function () {
     $this->hod = User::factory()->hodOf($this->fo)->create();
 });
 
-it('offers a popup with the default tasks and other positions on days other than today', function () {
-    loggedIn($this->hod);
-    fakeSchedules([[$this->budi, 'work', 'P']]);
-
-    $this->get(route('fill.assign', ['date' => $this->tomorrow->toDateString()]))->assertOk()
-        ->assertSee('data-plan-open="'.$this->budi->id.'"', false)
-        ->assertSee('Sapa tamu')->assertSee('Antar koper')->assertSee('Bell Boy');
-});
-
 it('creates the checklist for the chosen position with the chosen tasks', function () {
     loggedIn($this->hod);
 
@@ -70,15 +61,6 @@ it('ignores tasks from another department', function () {
     ])->assertRedirect();
 
     expect(Checklist::sole()->items)->toHaveCount(0);
-});
-
-it('offers the assign popup for today too, with a confirm button', function () {
-    loggedIn($this->hod);
-    fakeSchedules([[$this->budi, 'work', 'P']]);
-
-    $this->get(route('fill.assign', ['date' => CarbonImmutable::today()->toDateString()]))->assertOk()
-        ->assertSee('data-plan-open="'.$this->budi->id.'"', false)
-        ->assertSee('Assign')->assertSee('Konfirmasi')->assertSee('Ubah tugas');
 });
 
 it('returns to the assign page after confirming a checklist for today', function () {

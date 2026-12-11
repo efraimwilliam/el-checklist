@@ -23,7 +23,7 @@ class ChecklistTaskController extends Controller
         $items = $checklist->items->whereNotNull('task_id')->keyBy('task_id');
 
         // Tugas default pegawai, ditambah tugas yang sudah ada di checklist (mis. default-nya sudah diubah).
-        $tasks = $service->tasksFor($checklist->employee, $position)->keyBy('id');
+        $tasks = ($checklist->employee ? $service->tasksFor($checklist->employee, $position) : $service->positionTasks($position))->keyBy('id');
         foreach ($items as $taskId => $item) {
             if (! $tasks->has($taskId)) {
                 $tasks->put($taskId, Task::find($taskId));

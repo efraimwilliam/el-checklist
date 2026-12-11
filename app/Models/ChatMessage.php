@@ -140,7 +140,7 @@ class ChatMessage extends Model
             return '🛎 '.($text !== '' ? $text : __('Permintaan').' · '.($this->sharedRequest ? __('Kamar').' '.$this->sharedRequest->room?->number.' · '.$this->sharedRequest->label() : '#'.$this->guest_request_id));
         }
         if ($this->checklist_id) {
-            return '📋 '.($text !== '' ? $text : __('Checklist').' · '.($this->sharedChecklist?->employee?->name ?? '#'.$this->checklist_id));
+            return '📋 '.($text !== '' ? $text : __('Checklist').' · '.($this->sharedChecklist?->title() ?? '#'.$this->checklist_id));
         }
         if ($this->file_path) {
             return '📄 '.($text !== '' ? $text : $this->file_name);

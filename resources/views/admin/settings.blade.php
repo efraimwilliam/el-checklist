@@ -86,7 +86,7 @@
                         @method('PUT')
                         <header class="pb-5">
                             <h2 class="text-section">{{ __('Fitur') }}</h2>
-                            <p class="mt-1 text-sm text-slate-500">{{ __('Nyalakan atau matikan fitur untuk semua pengguna. Fitur yang dimatikan hilang dari menu dan halamannya tidak bisa dibuka; datanya tetap tersimpan dan kembali saat dinyalakan. Checklist, Dashboard, dan Riwayat checklist selalu aktif.') }}</p>
+                            <p class="mt-1 text-sm text-slate-500">{{ __('Nyalakan atau matikan fitur untuk semua pengguna, atau matikan hanya untuk peran tertentu (Administrator selalu bisa membuka). Fitur yang dimatikan hilang dari menu dan halamannya tidak bisa dibuka; datanya tetap tersimpan dan kembali saat dinyalakan. Checklist, Dashboard, dan Riwayat checklist selalu aktif.') }}</p>
                         </header>
                         @foreach ($features as $key => [$label, $help, $default])
                             <div class="grid gap-4 border-t border-slate-100 py-5 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
@@ -94,6 +94,15 @@
                                     <p class="font-semibold text-slate-900">{{ __($label) }}</p>
                                     <p class="mt-1 text-sm text-slate-500">{{ __($help) }}</p>
                                     <p class="mt-1 text-xs text-slate-400">{{ $default ? __('Menyala secara bawaan.') : __('Mati secara bawaan.') }}</p>
+                                    <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-600">
+                                        <span class="text-xs font-medium text-slate-500">{{ __('Matikan untuk:') }}</span>
+                                        @foreach (['hr' => 'HR', 'gm' => 'GM', 'hod' => 'HOD / Supervisor', 'staff' => 'Staff'] as $roleKey => $roleLabel)
+                                            <label class="inline-flex items-center gap-1.5">
+                                                <input type="checkbox" name="off_roles[{{ $key }}][]" value="{{ $roleKey }}" class="rounded border-slate-300 text-gold-600" @checked(in_array($roleKey, $featureOffRoles[$key], true))>
+                                                {{ $roleLabel }}
+                                            </label>
+                                        @endforeach
+                                    </div>
                                 </div>
                                 <label class="relative inline-flex cursor-pointer items-center gap-3 text-sm font-medium text-slate-700">
                                     <input type="checkbox" name="features[{{ $key }}]" value="1" class="peer sr-only" @checked($featureStates[$key])>

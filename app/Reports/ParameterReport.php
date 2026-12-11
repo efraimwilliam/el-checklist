@@ -59,10 +59,10 @@ class ParameterReport
     private function history(array $ids, array $range, ?int $departmentId): array
     {
         $num = self::NUMERIC_VALUE;
-        $rows = $this->base($ids, $range, $departmentId)->join('employees as e', 'e.id', '=', 'c.employee_id')
+        $rows = $this->base($ids, $range, $departmentId)->leftJoin('employees as e', 'e.id', '=', 'c.employee_id')
             ->whereIn('p.type', ParameterRules::NUMERIC)->whereRaw("{$num} regexp '^-?[0-9]+([.][0-9]+)?$'")
             ->orderByDesc('c.date')->orderByDesc('p.id')->limit(3000)
-            ->selectRaw("c.id as checklist_id, c.date, e.name as employee, d.name as department, c.position_name as position, i.title, p.name as parameter,
+            ->selectRaw("c.id as checklist_id, c.date, coalesce(e.name, c.position_name) as employee, d.name as department, c.position_name as position, i.title, p.name as parameter,
                 cast({$num} as decimal(14,2)) as value, p.min_value, p.max_value")
             ->get();
 
@@ -101,10 +101,10 @@ class ParameterReport
         $numeric = "p.type in ('number','meter') and {$num} regexp '^-?[0-9]+([.][0-9]+)?$' and ((p.min_value is not null and cast({$num} as decimal(14,2)) < p.min_value) or (p.max_value is not null and cast({$num} as decimal(14,2)) > p.max_value))";
         $option = "p.type = 'option' and p.normal_option is not null and p.normal_option <> '' and p.value is not null and p.value <> '' and p.value <> p.normal_option";
 
-        return $this->base($ids, $range, $departmentId)->join('employees as e', 'e.id', '=', 'c.employee_id')
+        return $this->base($ids, $range, $departmentId)->leftJoin('employees as e', 'e.id', '=', 'c.employee_id')
             ->whereRaw("(({$numeric}) or ({$option}))")
             ->orderByDesc('c.date')->orderByDesc('p.id')->limit($limit)
-            ->get(['c.id as checklist_id', 'c.date', 'd.name as department', 'e.name as employee', 'i.title', 'p.name as parameter', 'p.type', 'p.value', 'p.unit', 'p.min_value', 'p.max_value', 'p.normal_option'])
+            ->get(['c.id as checklist_id', 'c.date', 'd.name as department', DB::raw('coalesce(e.name, c.position_name) as employee'), 'i.title', 'p.name as parameter', 'p.type', 'p.value', 'p.unit', 'p.min_value', 'p.max_value', 'p.normal_option'])
             ->map(fn ($r) => [
                 'checklist_id' => (int) $r->checklist_id,
                 'date' => $r->date,

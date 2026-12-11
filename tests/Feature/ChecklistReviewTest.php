@@ -1,5 +1,8 @@
 <?php
 
+// Review dimatikan (2026-12-11): checklist per jabatan, lengkap = selesai. Lihat ChecklistPolicy::review.
+beforeEach(fn () => test()->markTestSkipped('Review checklist dimatikan.'));
+
 use App\Enums\ChecklistStatus;
 use App\Enums\Role;
 use App\Models\Checklist;

@@ -35,7 +35,7 @@ class EnsureFeatureEnabled
         $name = $request->route()?->getName();
         if ($name !== null) {
             foreach (self::features($name) as $feature) {
-                abort_unless($this->settings->featureEnabled($feature), 404);
+                abort_unless($this->settings->featureEnabled($feature, $request->user()), 404);
             }
         }
 

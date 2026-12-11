@@ -39,7 +39,7 @@ class DataExplorer
     {
         $query = $this->query($ids, $range, $filters);
         $total = (clone $query)->count('i.id');
-        $rows = $query->orderByDesc('c.date')->orderBy('d.name')->orderBy('e.name')->orderBy('i.sort')->orderBy('i.id')
+        $rows = $query->orderByDesc('c.date')->orderBy('d.name')->orderByRaw('coalesce(e.name, c.position_name)')->orderBy('i.sort')->orderBy('i.id')
             ->forPage($page, self::PER_PAGE)->get($this->columns());
 
         return new LengthAwarePaginator($rows, $total, self::PER_PAGE, $page);
@@ -48,7 +48,7 @@ class DataExplorer
     /** Baris untuk Excel (dibatasi EXPORT_LIMIT). */
     public function all(array $ids, array $range, array $filters)
     {
-        return $this->query($ids, $range, $filters)->orderBy('c.date')->orderBy('d.name')->orderBy('e.name')->orderBy('i.sort')->orderBy('i.id')
+        return $this->query($ids, $range, $filters)->orderBy('c.date')->orderBy('d.name')->orderByRaw('coalesce(e.name, c.position_name)')->orderBy('i.sort')->orderBy('i.id')
             ->limit(self::EXPORT_LIMIT)->get($this->columns());
     }
 
@@ -73,7 +73,7 @@ class DataExplorer
     {
         return DB::table('checklist_items as i')
             ->join('checklists as c', 'c.id', '=', 'i.checklist_id')
-            ->join('employees as e', 'e.id', '=', 'c.employee_id')
+            ->leftJoin('employees as e', 'e.id', '=', 'c.employee_id')
             ->join('departments as d', 'd.id', '=', 'c.department_id')
             ->whereIn('c.department_id', $ids)->whereBetween('c.date', $range)
             ->when($filters['department_id'], fn ($q, $v) => $q->where('c.department_id', $v))
@@ -92,7 +92,7 @@ class DataExplorer
     private function columns(): array
     {
         return [
-            'c.id as checklist_id', 'c.date', 'd.name as department', 'c.position_name as position', 'e.name as employee',
+            'c.id as checklist_id', 'c.date', 'd.name as department', 'c.position_name as position', DB::raw('coalesce(e.name, c.position_name) as employee'),
             'i.title', 'i.status', 'i.note', 'c.status as review',
             DB::raw('(select count(*) from checklist_item_photos p where p.checklist_item_id = i.id) as photos'),
             DB::raw("(select group_concat(concat(p.name, ': ', p.value, coalesce(concat(' ', p.unit), '')) order by p.sort separator '; ') from checklist_item_parameters p where p.checklist_item_id = i.id and p.type <> 'status' and p.value is not null and p.value <> '') as params"),

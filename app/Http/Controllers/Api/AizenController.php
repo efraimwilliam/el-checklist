@@ -90,7 +90,7 @@ class AizenController extends Controller
                 'done' => $items->where('status', ItemStatus::Done)->count(), 'ongoing' => $items->where('status', ItemStatus::Ongoing)->count(),
                 'pending' => $items->where('status', ItemStatus::Pending)->count(), 'belum_diisi' => $items->whereNull('status')->count(),
                 'direview_hod' => $list->filter->isHodReviewed()->count(), 'direview_gm_hr' => $list->filter->isReviewed()->count(),
-                'dengan_pending' => $list->filter(fn (Checklist $c) => $c->counts()['pending'] > 0)->map(fn (Checklist $c) => ['nama' => $c->employee?->name, 'jabatan' => $c->position_name, 'pending' => $c->counts()['pending']])->values()->take(10)];
+                'dengan_pending' => $list->filter(fn (Checklist $c) => $c->counts()['pending'] > 0)->map(fn (Checklist $c) => ['nama' => $c->title(), 'jabatan' => $c->position_name, 'pending' => $c->counts()['pending']])->values()->take(10)];
         });
 
         return response()->json(['tanggal' => $date->toDateString(), 'jumlah_checklist' => $rows->count(), 'departemen' => $out]);

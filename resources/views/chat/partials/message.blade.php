@@ -181,7 +181,7 @@
                         <span class="flex items-start justify-between gap-2">
                             <span class="min-w-0">
                                 <span class="block text-[11px] font-semibold uppercase tracking-wider text-emerald-700">📋 {{ __('Checklist') }} · {{ $sharedChecklist->date->format('d M Y') }}</span>
-                                <span class="block truncate font-semibold text-slate-900">{{ $sharedChecklist->employee?->name ?? '—' }}</span>
+                                <span class="block truncate font-semibold text-slate-900">{{ $sharedChecklist->title() }}</span>
                                 <span class="block truncate text-xs text-slate-500">{{ $sharedChecklist->position_name }}</span>
                             </span>
                             <span @class(['shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold',

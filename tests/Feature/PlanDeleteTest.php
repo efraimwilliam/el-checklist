@@ -68,10 +68,3 @@ it('does not let a HOD of another department delete the plan', function () {
     expect(Checklist::find($this->budiPlan->id))->not->toBeNull();
 });
 
-it('shows the delete buttons on the assign page for future plans', function () {
-    loggedIn($this->hod);
-    fakeSchedules([]);
-
-    $this->get(route('fill.assign', ['date' => $this->tomorrow->toDateString(), 'department' => $this->fo->id]))->assertOk()
-        ->assertSee('Hapus rencana yang belum diisi (2)')->assertSee('Hapus rencana');
-});

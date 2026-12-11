@@ -38,6 +38,7 @@ class SettingsController extends Controller
             'allDepartments' => Department::where('is_active', true)->orderBy('sort')->orderBy('name')->get(),
             'defaultRequestDepartmentId' => \App\Models\GuestRequest::defaultDepartmentId(),
             'featureStates' => collect(ChecklistSettings::FEATURES)->map(fn ($feature, $key) => $settings->featureEnabled($key))->all(),
+            'featureOffRoles' => collect(ChecklistSettings::FEATURES)->map(fn ($feature, $key) => array_map(fn ($role) => $role->value, $settings->featureOffRoles($key)))->all(),
             'retention' => $settings->photoRetentionDays(),
             'requirements' => ChecklistSettings::REQUIREMENTS,
             'departments' => Department::where('is_active', true)->when($allowedIds !== null, fn ($q) => $q->whereIn('id', $allowedIds))->orderBy('sort')->orderBy('name')->get(),
@@ -60,6 +61,9 @@ class SettingsController extends Controller
         $chosen = (array) $request->input('features', []);
         foreach (array_keys(ChecklistSettings::FEATURES) as $key) {
             $settings->put(ChecklistSettings::featureSettingKey($key), filter_var($chosen[$key] ?? false, FILTER_VALIDATE_BOOLEAN) ? '1' : '0');
+            // Dimatikan hanya untuk peran tertentu; Administrator selalu bisa.
+            $off = collect((array) $request->input("off_roles.$key", []))->filter(fn ($role) => in_array($role, ['hr', 'gm', 'hod', 'staff'], true))->unique()->implode(',');
+            $settings->put('feature_'.$key.'_off_roles', $off ?: null);
         }
 
         return redirect()->to(route('admin.settings.edit').'#fitur')->with('status', __('Pengaturan fitur disimpan.'));

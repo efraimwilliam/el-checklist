@@ -112,3 +112,25 @@ it('opens the request and issue dialogs from shortcut links with the room filled
     expect($html)->toMatch($autoOpen('issue-dialog'));
     $this->get(route('chronology.create', ['kamar' => '1206']))->assertOk()->assertSee('name="guests[0][room_number]" value="1206"', false);
 });
+
+it('turns a feature off for chosen roles only, never for the Administrator', function () {
+    loggedIn(userWithRole(Role::Admin));
+    $this->put(route('admin.settings.features.update'), [
+        'features' => ['permintaan' => '1', 'chronology' => '1', 'laporan' => '1', 'kendala' => '1'],
+        'off_roles' => ['permintaan' => ['hod', 'staff', 'admin'], 'chronology' => ['hod']],
+    ])->assertRedirect();
+    $this->get(route('permintaan.index'))->assertOk();
+    $this->post('/logout');
+
+    $settings = app(ChecklistSettings::class);
+    expect(array_map(fn ($r) => $r->value, $settings->featureOffRoles('permintaan')))->toBe(['hod', 'staff']);
+
+    loggedIn(featureUser(Role::Hod));
+    $this->get(route('permintaan.index'))->assertNotFound();
+    $this->get(route('chronology.index'))->assertNotFound();
+    $this->get(route('checklists.index'))->assertOk()->assertDontSee(route('permintaan.index'), false);
+    $this->post('/logout');
+
+    loggedIn(featureUser(Role::Hr));
+    $this->get(route('permintaan.index'))->assertOk();
+});

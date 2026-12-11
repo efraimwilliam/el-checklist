@@ -151,3 +151,12 @@ class FakeAppPushSender implements AppPushSender
         return $this->results[$token] ?? self::SENT;
     }
 }
+
+const SCHEDULES_URL = 'attendance.test/api/v1/tasks/schedules*';
+
+/** Memalsukan jadwal Absensi: [Employee => [status, code]]. Pegawai yang tidak disebut = unscheduled. */
+function fakeSchedules(array $statuses): void
+{
+    $rows = collect($statuses)->map(fn ($s, $i) => ['employee_id' => $s[0]->external_id, 'status' => $s[1], 'code' => $s[2] ?? null])->values()->all();
+    fakeAttendance([ATTENDANCE_LOGIN => \Illuminate\Support\Facades\Http::response(['authenticated' => true, 'employee' => []]), SCHEDULES_URL => \Illuminate\Support\Facades\Http::response(['data' => $rows])]);
+}

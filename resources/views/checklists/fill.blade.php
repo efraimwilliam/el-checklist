@@ -352,7 +352,7 @@
             <ul class="divide-y divide-slate-100 text-sm">
                 @foreach ($resume as $draft)
                     <li class="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                        <a href="{{ route('checklists.fill', $draft) }}" class="font-medium text-sky-700 hover:underline">{{ $draft->employee->name }} · {{ $draft->position_name }} · {{ $draft->date->translatedFormat('d M Y') }}</a>
+                        <a href="{{ route('checklists.fill', $draft) }}" class="font-medium text-sky-700 hover:underline">{{ $draft->title() }} · {{ $draft->position_name }} · {{ $draft->date->translatedFormat('d M Y') }}</a>
                         <span class="pill-neutral">{{ $draft->answeredCount() ? $draft->answeredCount().' / '.$draft->items->count().' '.__('terisi') : __('Belum diisi') }}</span>
                     </li>
                 @endforeach

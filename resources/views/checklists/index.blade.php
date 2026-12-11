@@ -25,15 +25,6 @@
                 </select>
             </div>
             @endunless
-            <div>
-                <label class="label" for="status">{{ __('Review') }}</label>
-                <select id="status" name="status" class="input" onchange="this.form.submit()">
-                    <option value="">{{ __('Semua') }}</option>
-                    @foreach (\App\Enums\ChecklistStatus::cases() as $status)
-                        <option value="{{ $status->value }}" @selected(($filters['status'] ?? null) === $status->value)>{{ $status->label() }}</option>
-                    @endforeach
-                </select>
-            </div>
         </form>
         @unless ($own)
         <a href="{{ route('checklists.export', ['from' => $from->toDateString(), 'to' => $to->toDateString(), 'department' => $filters['department'] ?? null, 'status' => $filters['status'] ?? null]) }}" class="btn-secondary self-end">{{ __('Unduh Excel') }}</a>
@@ -59,12 +50,12 @@
                     @php($counts = $checklist->counts())
                     <tr>
                         <td class="px-4 py-2.5">
-                            <a href="{{ route('checklists.show', $checklist) }}" class="font-semibold text-slate-800 hover:text-sky-700">{{ $checklist->employee->name }}</a>
+                            <a href="{{ route('checklists.show', $checklist) }}" class="font-semibold text-slate-800 hover:text-sky-700">{{ $checklist->title() }}</a>
                             <span class="block text-xs text-slate-500">{{ $checklist->department->name }}</span>
                         </td>
                         <td class="whitespace-nowrap px-4 py-2.5 text-slate-600">{{ $checklist->date->translatedFormat('d M Y') }}</td>
                         <td class="px-4 py-2.5 text-slate-600">{{ $checklist->position_name }}</td>
-                        <td class="px-4 py-2.5 text-slate-600">{{ $checklist->checked_by ?? 'Diisi sendiri' }}</td>
+                        <td class="px-4 py-2.5 text-slate-600">{{ $checklist->isPerPosition() ? ($checklist->filler?->name() ?? '—') : ($checklist->checked_by ?? 'Diisi sendiri') }}</td>
                         <td class="px-4 py-2.5 font-semibold {{ ($checklist->score() ?? 0) >= 90 ? 'text-emerald-700' : (($checklist->score() ?? 0) >= 70 ? 'text-amber-800' : 'text-rose-700') }}">{{ $checklist->score() !== null ? $checklist->score().'%' : '—' }}</td>
                         <td class="px-4 py-2.5">
                             <div class="flex flex-wrap gap-1">
@@ -78,7 +69,11 @@
                         </td>
                         <td class="px-4 py-2.5">
                             <div class="flex flex-wrap items-center gap-2">
-                                <x-status-badge :status="$checklist->status" />
+                                @if ($checklist->isReviewed() || $checklist->isHodReviewed())
+                                    <x-status-badge :status="$checklist->status" />
+                                @elseif ($checklist->isComplete())
+                                    <span class="pill-done">{{ __('Lengkap') }}</span>
+                                @endif
                                 @can('review', $checklist)
                                     <form method="POST" action="{{ route('checklists.review', $checklist) }}">
                                         @csrf
@@ -94,7 +89,7 @@
                                     <button type="button" class="btn-secondary !px-3 !py-1 text-xs" data-print-checklist="{{ route('checklists.show', $checklist) }}" data-as-pdf>{{ __('PDF') }}</button>
                                 @endif
                                 @can('delete', $checklist)
-                                    <form method="POST" action="{{ route('checklists.destroy', $checklist) }}" data-confirm="Hapus checklist {{ $checklist->employee->name }} ({{ $checklist->date->translatedFormat('d M Y') }})? Tindakan ini tidak bisa dibatalkan.">
+                                    <form method="POST" action="{{ route('checklists.destroy', $checklist) }}" data-confirm="Hapus checklist {{ $checklist->title() }} ({{ $checklist->date->translatedFormat('d M Y') }})? Tindakan ini tidak bisa dibatalkan.">
                                         @csrf
                                         @method('DELETE')
                                         <input type="hidden" name="kembali" value="1">

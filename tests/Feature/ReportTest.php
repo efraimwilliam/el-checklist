@@ -41,7 +41,7 @@ it('is closed to staff and shows managers their own departments only', function 
     $this->get(route('laporan.index', $this->range))->assertOk()->assertSee('Front Office')->assertDontSee('Housekeeping');
 });
 
-it('reports pending reasons, the most used pending tasks and staff without a checklist', function () {
+it('reports pending reasons and the most used pending tasks', function () {
     $checklist = makeChecklist($this->budi, $this->gsa, $this->today, null);
     $checklist->items()->orderBy('sort')->get()->each(fn ($item, $i) => $item->update(
         $i === 0 ? ['status' => 'pending', 'note' => 'Barang habis di store'] : ['status' => 'done']
@@ -50,8 +50,7 @@ it('reports pending reasons, the most used pending tasks and staff without a che
     reportLogin($this->hod);
     fakeSchedules([[$this->budi, 'work', 'P'], [$this->ani, 'work', 'P']]);
     $this->get(route('laporan.index', $this->range))->assertOk()
-        ->assertSee('Barang habis di store')->assertSee('Budi Santoso')
-        ->assertSee('Ani Kosong')->assertSee('2 staff');
+        ->assertSee('Barang habis di store')->assertSee('Budi Santoso');
 });
 
 it('adds and deletes notes for the period, and only the author or HR may delete them', function () {

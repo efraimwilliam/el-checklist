@@ -4,7 +4,7 @@
     $hasSections = $items->pluck('section')->filter()->isNotEmpty();
     $extras = $checklist->extraTasks->map(fn ($e) => ['title' => $e->title, 'status' => $e->status->value, 'note' => $e->note])->all();
 @endphp
-<x-app-layout :title="'Checklist '.$checklist->employee->name">
+<x-app-layout :title="'Checklist '.$checklist->title()">
     @vite(['resources/js/checklist.js'])
 
     <div data-checklist-root data-view="card"
@@ -19,8 +19,8 @@
             <div>
                 <h1 class="text-page">{{ $checklist->position_name }}</h1>
                 <p class="mt-1 text-sm text-slate-500">
-                    {{ $checklist->department->name }} · {{ $checklist->date->translatedFormat('d M Y') }} ·
-                    Staff: <strong class="text-slate-700">{{ $checklist->employee->name }}</strong>
+                    {{ $checklist->department->name }} · {{ $checklist->date->translatedFormat('d M Y') }}
+                    @if ($checklist->employee) · Staff: <strong class="text-slate-700">{{ $checklist->employee->name }}</strong> @endif
                     @if ($checklist->checked_by && ! $staffMode) · Dicek: {{ $checklist->checked_by }} @endif
                 </p>
             </div>
@@ -30,6 +30,9 @@
                         <a href="{{ route('checklists.tasks.edit', $checklist) }}" class="btn-secondary">{{ __('Atur tugas hari ini') }}</a>
                     @endunless
                 @endcan
+                @if ($checklist->isPerPosition())
+                    <a href="{{ route('fill.create', ['date' => $checklist->date->toDateString(), 'department' => $checklist->department_id]) }}" class="btn-secondary">{{ __('‹ Semua jabatan') }}</a>
+                @endif
                 <a href="{{ route('checklists.show', $checklist) }}" class="btn-secondary">{{ __('Lihat hasil') }}</a>
             </div>
         </div>

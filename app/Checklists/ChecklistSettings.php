@@ -2,7 +2,9 @@
 
 namespace App\Checklists;
 
+use App\Enums\Role;
 use App\Models\Setting;
+use App\Models\User;
 
 /**
  * Pengaturan checklist yang bisa diubah Administrator. Nilai awal dari config/checklist.php; yang tersimpan di tabel settings menang.
@@ -62,15 +64,26 @@ class ChecklistSettings
         return self::FEATURE_SETTING_KEYS[$feature] ?? 'feature_'.$feature;
     }
 
-    /** Fitur menyala? Belum pernah diatur = nilai bawaan di FEATURES; kunci yang tidak dikenal dianggap menyala. */
-    public function featureEnabled(string $feature): bool
+    /**
+     * Fitur menyala? Belum pernah diatur = nilai bawaan di FEATURES; kunci yang tidak dikenal dianggap menyala.
+     * Dengan $user: fitur juga bisa dimatikan hanya untuk peran tertentu (Administrator selalu ikut menyala).
+     */
+    public function featureEnabled(string $feature, ?User $user = null): bool
     {
         if (! isset(self::FEATURES[$feature])) {
             return true;
         }
         $value = $this->get(self::featureSettingKey($feature));
+        $on = $value === null ? self::FEATURES[$feature][2] : $value === '1';
 
-        return $value === null ? self::FEATURES[$feature][2] : $value === '1';
+        return $on && ! ($user && in_array($user->role, $this->featureOffRoles($feature), true));
+    }
+
+    /** Peran yang dimatikan untuk fitur ini (Pengaturan > Fitur). Administrator tidak pernah ada di sini. */
+    public function featureOffRoles(string $feature): array
+    {
+        return collect(explode(',', (string) $this->get('feature_'.$feature.'_off_roles')))
+            ->map(fn (string $role) => Role::tryFrom($role))->filter(fn (?Role $role) => $role && $role !== Role::Admin)->values()->all();
     }
 
     /**

@@ -59,8 +59,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('fill-checklists', fn (User $user) => $user->canUseApp() && $user->role !== Role::Gm);
         Gate::define('view-checklists', fn (User $user) => $user->canUseApp() && $user->role !== Role::Staff);
         // Fitur yang bisa dimatikan Administrator (Pengaturan > Fitur); rutenya ditutup EnsureFeatureEnabled.
-        $feature = fn (string $key) => app(ChecklistSettings::class)->featureEnabled($key);
-        Gate::define('reports', fn (User $user) => Gate::forUser($user)->allows('view-checklists') && $feature('laporan'));
+        $feature = fn (string $key, ?User $user = null) => app(ChecklistSettings::class)->featureEnabled($key, $user);
+        Gate::define('reports', fn (User $user) => Gate::forUser($user)->allows('view-checklists') && $feature('laporan', $user));
         // Memilih tugas per pegawai Absensi: Administrator & HR (semua departemen) dan HOD (departemen yang ditugaskan). Tidak untuk diri sendiri, kecuali Administrator.
         Gate::define('manage-team-tasks', fn (User $user) => $user->canUseApp() && $user->role->managesOthers());
         Gate::define('assign-tasks', fn (User $actor, Employee $target) => Gate::forUser($actor)->allows('manage-team-tasks')
@@ -69,10 +69,10 @@ class AppServiceProvider extends ServiceProvider
             && ($target->id !== $actor->employee_id || $actor->role->overridesReview())
             && $actor->canAccessDepartment($target->department_id));
         // Kendala kamar: semua pengguna berakses (termasuk Staff Front Office) boleh mencatat dan melihat yang menjadi bagiannya; hak per kendala ada di RoomIssuePolicy.
-        Gate::define('room-issues', fn (User $user) => $user->canUseApp() && $feature('kendala'));
+        Gate::define('room-issues', fn (User $user) => $user->canUseApp() && $feature('kendala', $user));
         Gate::policy(RoomIssue::class, RoomIssuePolicy::class);
         // Permintaan tamu: semua pengguna berakses; hak per permintaan ada di GuestRequestPolicy.
-        Gate::define('guest-requests', fn (User $user) => $user->canUseApp() && $feature('permintaan'));
+        Gate::define('guest-requests', fn (User $user) => $user->canUseApp() && $feature('permintaan', $user));
         Gate::policy(GuestRequest::class, GuestRequestPolicy::class);
         // Notifikasi obrolan (Web Push): pengirim bisa diganti di tes.
         $this->app->bind(PushSender::class, WebPushSender::class);
@@ -90,7 +90,7 @@ class AppServiceProvider extends ServiceProvider
             }
         });
         // Chronology Report (laporan kejadian tamu): semua pengguna berakses boleh membuat; hak per laporan ada di ChronologyReportPolicy.
-        Gate::define('chronology-reports', fn (User $user) => $user->canUseApp() && $feature('chronology'));
+        Gate::define('chronology-reports', fn (User $user) => $user->canUseApp() && $feature('chronology', $user));
         Gate::policy(ChronologyReport::class, ChronologyReportPolicy::class);
         // Kartu di grup Telegram (bila bot dikonfigurasi): satu kartu per permintaan / kendala baru, diperbarui tempat statusnya berubah.
         RoomIssue::created(function (RoomIssue $issue) {
@@ -109,7 +109,7 @@ class AppServiceProvider extends ServiceProvider
             }
         });
         // Obrolan pekerjaan: hanya bila Administrator menyalakannya (Pengaturan); hak per percakapan ada di ChatThreadPolicy.
-        Gate::define('chat', fn (User $user) => $user->canUseApp() && $feature('obrolan'));
+        Gate::define('chat', fn (User $user) => $user->canUseApp() && $feature('obrolan', $user));
         Gate::policy(ChatThread::class, ChatThreadPolicy::class);
         // Barang tertinggal (menu Operasional; dicatat juga dari obrolan dan bot Telegram): semua pengguna berakses boleh mencatat dan memperbarui.
         Gate::define('lost-found', fn (User $user) => $user->canUseApp());

@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Attendance\AttendanceUnavailable;
 use App\Checklists\BulkAssignService;
 use App\Checklists\ChecklistSettings;
 use App\Models\Department;
@@ -13,7 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * Satu tombol: buatkan checklist hari itu untuk semua staff yang masuk kerja (menurut jadwal Absensi), dan atur jam pembuatan otomatis.
+ * Satu tombol: buatkan checklist hari itu untuk setiap jabatan, dan atur jam pembuatan otomatis.
  * HOD hanya departemennya; HR / Administrator semua departemen.
  */
 class BulkAssignController extends Controller
@@ -34,21 +33,13 @@ class BulkAssignController extends Controller
             $allowed = [(int) $requested];
         }
 
-        try {
-            $summary = $service->run($allowed, CarbonImmutable::parse($data['date']), $user);
-        } catch (AttendanceUnavailable) {
-            if ($request->is('api/*')) {
-                return response()->json(['message' => __('Sistem absensi tidak dapat dihubungi, jadi jadwal belum bisa dibaca. Coba lagi beberapa saat.')], 503);
-            }
-
-            return back()->withInput()->withErrors(['assign' => __('Sistem absensi tidak dapat dihubungi, jadi jadwal belum bisa dibaca. Coba lagi beberapa saat.')]);
-        }
+        $summary = $service->run($allowed, CarbonImmutable::parse($data['date']), $user);
 
         if ($request->is('api/*')) {
             return response()->json(['summary' => $summary]);
         }
 
-        return redirect()->route('fill.assign', ['date' => $data['date']])->with('assign_summary', $summary);
+        return redirect()->route('fill.create', ['date' => $data['date']])->with('status', __('Checklist :date: :created dibuat, :existing sudah ada.', ['date' => $data['date'], 'created' => $summary['created'], 'existing' => $summary['existing']]));
     }
 
     /** Jam pembuatan otomatis per departemen; kosong = mati. */

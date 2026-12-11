@@ -125,7 +125,7 @@ it('lists only staff the viewer may manage, with their status', function () {
 
 it('shows the team link to HODs, HR and administrators only', function () {
     loggedIn($this->hod);
-    $this->get(route('fill.create'))->assertSee('Atur tugas');
+    $this->get(route('team.index'))->assertOk();
 
     $this->post('/logout');
     loggedIn(userWithRole(Role::Gm));
