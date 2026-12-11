@@ -94,10 +94,10 @@
                 $link(__('Masalah & Pending'), 'laporan.issues', $is('laporan.issues', 'laporan.task', 'laporan.followup')),
                 $link(__('Parameter'), 'laporan.parameters', $is('laporan.parameters')),
                 $link(__('Bulanan'), 'laporan.monthly', $is('laporan.monthly')),
-                $can('room-issues') ? $link(__('Peta kamar'), 'laporan.rooms', $is('laporan.rooms', 'laporan.room')) : null,
                 $link(__('Data'), 'laporan.data', $is('laporan.data', 'laporan.data.export')),
             ];
             $reportOps = array_values(array_filter([
+                $can('room-issues') ? $link(__('Peta kamar'), 'laporan.rooms', $is('laporan.rooms', 'laporan.room')) : null,
                 $can('guest-requests') ? $link(__('Permintaan tamu'), 'laporan.requests', $is('laporan.requests')) : null,
                 \App\Reports\WhatsAppRecap::enabled() ? $link(__('Grup WhatsApp'), 'laporan.whatsapp', $is('laporan.whatsapp', 'laporan.whatsapp.accuracy')) : null,
                 $can('guest-requests') || $can('room-issues') ? $link(__('Insight'), 'laporan.insight', $is('laporan.insight')) : null,
