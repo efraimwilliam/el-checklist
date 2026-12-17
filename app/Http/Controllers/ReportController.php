@@ -339,9 +339,37 @@ class ReportController extends Controller
             'queue' => $queue->orderByDesc('needs_review')->orderByDesc('sent_at')->limit(20)->get(),
             'wrong' => \App\Models\WhatsAppReview::with('message')->whereIn('system_label', ['kendala', 'permintaan', 'lost'])->where('is_correct', false)->latest('id')->limit(20)->get(),
             'canReview' => self::canCloseWhatsapp($request->user()),
+            'aiOn' => \App\Reports\WhatsAppAi::enabled(),
+            'aiStats' => \App\Models\WhatsAppMessage::whereNotNull('ai_verdict')->selectRaw('ai_verdict, COUNT(*) as n')->groupBy('ai_verdict')->pluck('n', 'ai_verdict'),
+            'aiQueue' => $this->aiSuggestions(),
             'culprits' => $this->culpritTerms(),
             'canEditTerms' => Gate::allows('manage-access'),
         ]);
+    }
+
+    /** Usulan AI yang menyebut tugas / barang tertinggal dan belum dinilai manusia; keyakinan tertinggi dulu. */
+    private function aiSuggestions(): \Illuminate\Support\Collection
+    {
+        return \App\Models\WhatsAppMessage::whereNotNull('ai_at')->whereNull('ai_verdict')->whereNull('dismissed_at')->whereNull('kind')
+            ->whereIn('ai_kind', ['kendala', 'permintaan', 'tertinggal'])->orderByDesc('ai_confidence')->orderByDesc('sent_at')->limit(20)->get();
+    }
+
+    /**
+     * Nilai usulan AI: benar / salah. Benar pada usulan kendala dengan kamar dikenal = pesan dicatat ke Kendala resmi (sumber whatsapp);
+     * permintaan / barang tertinggal / tanpa kamar hanya dinilai (dicatat manual), supaya angka akurasi AI tetap terukur.
+     */
+    public function reviewWhatsappAi(Request $request, \App\Models\WhatsAppMessage $whatsappMessage): RedirectResponse|\Illuminate\Http\JsonResponse
+    {
+        Gate::authorize('view-checklists');
+        abort_unless(\App\Reports\WhatsAppRecap::enabled() && self::canCloseWhatsapp($request->user()), 404);
+        abort_unless($whatsappMessage->ai_at && $whatsappMessage->ai_verdict === null && $whatsappMessage->kind === null, 404);
+        $verdict = $request->validate(['verdict' => ['required', 'in:benar,salah']])['verdict'];
+        $whatsappMessage->forceFill(['ai_verdict' => $verdict, 'ai_reviewed_by' => $request->user()->id])->save();
+        if ($verdict === 'benar') {
+            app(\App\Reports\WhatsAppRecap::class)->process($whatsappMessage->date->toDateString());
+        }
+
+        return $request->wantsJson() ? response()->json(['ok' => true, 'verdict' => $verdict]) : back();
     }
 
     /**

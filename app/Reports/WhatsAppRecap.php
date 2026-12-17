@@ -58,6 +58,11 @@ class WhatsAppRecap
         $count = $this->store($date, $response->json('grup'), in_array('foto', (array) $response->json('fitur'), true));
         $this->process($date);
         try {
+            app(WhatsAppAi::class)->run(); // usulan AI tidak boleh menggagalkan tarikan teks
+        } catch (\Throwable $e) {
+            report($e);
+        }
+        try {
             app(WhatsAppPhotos::class)->run(); // foto tidak boleh menggagalkan tarikan teks
         } catch (\Throwable $e) {
             report($e);
@@ -142,6 +147,11 @@ class WhatsAppRecap
                 // Laporan berkamar yang tidak terbaca kamus (mis. "Repaint wall moldy 1208" + foto): tetap dicatat sebagai kendala Lainnya, perlu dicek.
                 $read = ['type' => 'issue', 'category' => \App\Models\IssueCategory::where('name', 'Lainnya')->first(), 'priority' => 'biasa'] + $read;
                 $message->needs_review = true;
+            }
+            // Usulan AI yang sudah dinilai Benar oleh manusia (kendala dengan kamar dikenal): dicatat seperti bacaan kamus.
+            if ($read['type'] === null && $message->ai_verdict === 'benar' && $message->ai_kind === 'kendala' && ($room = $this->aiRoom($message))) {
+                $read = ['type' => 'issue', 'room' => $room, 'room_number' => $room->number, 'priority' => 'biasa', 'items' => [], 'warnings' => [],
+                    'category' => \App\Models\IssueCategory::where('is_active', true)->where('name', $message->ai_category)->first() ?? \App\Models\IssueCategory::where('name', 'Lainnya')->first()];
             }
             if (in_array($read['type'], ['request', 'issue'], true)) {
                 $reads[$message->id] = $read;
@@ -322,6 +332,11 @@ class WhatsAppRecap
     }
 
     /** Pesan berkamar yang bukan balasan copy / done, bukan info / obrolan / barang tertinggal / chronology = laporan yang belum dikenal kamus. */
+    private function aiRoom(WhatsAppMessage $message): ?\App\Models\Room
+    {
+        return $message->ai_room ? \App\Models\Room::where('number', $message->ai_room)->where('is_active', true)->first() : null;
+    }
+
     private function unreadReport(string $body, array $read): bool
     {
         // Tanpa kata bernada masalah, pesan berkamar hanya menyebut kamar (kabar, pertanyaan, koordinasi): bukan kendala.

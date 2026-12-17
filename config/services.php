@@ -50,6 +50,8 @@ return [
         'secret' => env('AIZEN_API_SECRET'),
         // Pesan grup WhatsApp baru masuk ke Kendala / Permintaan resmi mulai tanggal ini (Y-m-d).
         'sync_from' => env('AIZEN_SYNC_FROM', '2026-11-01'),
+        // Usulan AI untuk pesan yang aturan kata tidak yakin (Aizen /api/ekspor/pilah); bawaan mati.
+        'ai' => (bool) env('AIZEN_AI_ENABLED', false),
     ],
 
     'sso' => [

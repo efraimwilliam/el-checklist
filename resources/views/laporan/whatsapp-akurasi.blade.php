@@ -64,6 +64,42 @@
         @endif
     </section>
 
+    @if ($aiOn || $aiQueue->isNotEmpty() || $aiStats->isNotEmpty())
+        <?php $aiRight = $aiStats['benar'] ?? 0; $aiAll = $aiStats->sum(); ?>
+        <section class="mb-8">
+            <h2 class="text-section">{{ __('Usulan AI') }}</h2>
+            <p class="text-sm text-slate-500">{{ __('Pesan yang tidak yakin dibaca aturan kata dinilai AI (Aizen). Ini hanya usulan: tidak dicatat sebelum Anda menekan Benar. Benar pada kendala dengan kamar yang dikenal langsung mencatatnya ke Kendala; permintaan dan barang tertinggal dicatat manual.') }}
+                @if ($aiAll)<span class="font-medium text-slate-700">{{ __('Akurasi AI: :p% (:b dari :t usulan benar).', ['p' => round($aiRight / $aiAll * 100), 'b' => $aiRight, 't' => $aiAll]) }}</span>@endif</p>
+            @if ($aiQueue->isEmpty())
+                <x-ui.empty-state :title="__('Belum ada usulan AI yang menunggu.')" />
+            @else
+                <div class="card mt-3 divide-y divide-slate-100" data-ai-list>
+                    @foreach ($aiQueue as $m)
+                        <div class="p-4 text-sm" data-ai-row>
+                            <p class="text-xs text-slate-500"><span class="font-medium text-slate-700">{{ $m->sender ?? '—' }}</span> · {{ $m->sent_at->translatedFormat('D, d M H:i') }}</p>
+                            <p class="mt-1 whitespace-pre-line break-words text-slate-900">{{ \Illuminate\Support\Str::limit($m->body, 600) }}</p>
+                            <p class="mt-2 text-xs text-slate-500">{{ __('Usulan AI:') }}
+                                <span class="rounded-full bg-gold-50 px-2 py-0.5 font-medium text-slate-700">{{ ucfirst($m->ai_kind) }}@if ($m->ai_category) · {{ $m->ai_category }}@endif @if ($m->ai_room) · {{ __('kamar :n', ['n' => $m->ai_room]) }}@endif · {{ round(($m->ai_confidence ?? 0) * 100) }}%</span>
+                                @if ($m->ai_reason)<span class="ml-1 text-slate-500">{{ $m->ai_reason }}</span>@endif
+                            </p>
+                            @if ($canReview)
+                                <div class="mt-3 grid grid-cols-2 gap-2">
+                                    @foreach (['benar' => 'primary', 'salah' => 'secondary'] as $verdict => $variant)
+                                        <form method="POST" action="{{ route('laporan.whatsapp.ai-review', $m) }}" data-ai-form>
+                                            @csrf
+                                            <input type="hidden" name="verdict" value="{{ $verdict }}">
+                                            <x-ui.button :variant="$variant" size="sm" class="w-full justify-center">{{ $verdict === 'benar' ? __('Benar') : __('Salah') }}</x-ui.button>
+                                        </form>
+                                    @endforeach
+                                </div>
+                            @endif
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+        </section>
+    @endif
+
     @if ($culprits->isNotEmpty())
         <section class="mb-8">
             <h2 class="text-section">{{ __('Kata yang sering ada di pesan salah') }}</h2>
@@ -107,6 +143,24 @@
         </section>
     @endif
     {{-- Penilaian dikirim lewat fetch: baris hilang dan angka di atas diperbarui tanpa memuat ulang (posisi gulir tetap). --}}
+    <script>
+        // Usulan AI: dikirim lewat fetch, lalu halaman dimuat ulang (Benar bisa menambah catatan resmi dan mengubah angka).
+        document.addEventListener('submit', async (event) => {
+            const form = event.target.closest?.('[data-ai-form]');
+            if (!form) return;
+            event.preventDefault();
+            const row = form.closest('[data-ai-row]');
+            row.querySelectorAll('button').forEach((b) => (b.disabled = true));
+            try {
+                const response = await fetch(form.action, { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
+                if (!response.ok) throw new Error(String(response.status));
+                location.reload();
+            } catch {
+                row.querySelectorAll('button').forEach((b) => (b.disabled = false));
+                window.toast?.('{{ __('Gagal menyimpan. Coba lagi.') }}', { tone: 'danger' });
+            }
+        });
+    </script>
     <script>
         (() => {
             const list = document.querySelector('[data-review-list]');
