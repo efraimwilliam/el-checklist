@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\Role;
+use App\Models\Checklist;
 use App\Models\Department;
 use App\Models\Employee;
 use App\Models\GuestRequest;
@@ -11,6 +12,7 @@ use App\Models\RoomIssue;
 use App\Models\Task;
 use App\Models\User;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
 
@@ -254,4 +256,112 @@ it('lets an HOD see and open position checklists of their department, and keeps 
     // Jabatan departemen lain dan hari esok ditolak.
     gateway('POST', '/api/v1/gateway/jabatan/mulai', 'made.hod', ['position' => $room->id, 'date' => now()->toDateString()])->assertForbidden();
     gateway('POST', '/api/v1/gateway/jabatan/mulai', 'made.hod', ['position' => $gsa->id, 'date' => now()->addDay()->toDateString()])->assertStatus(422);
+});
+
+it('gives GM a summary of today with open issues and requests, and refuses Staff', function () {
+    $gm = User::factory()->role(Role::Gm)->create(['employee_id' => Employee::factory()->for($this->fo)->create(['username' => 'gm.satu'])->id]);
+    gateway('GET', '/api/v1/gateway/ringkasan', 'budi.fo')->assertForbidden();
+
+    $form = gateway('GET', '/api/v1/gateway/kendala/form', 'budi.fo')->assertOk()->json();
+    gateway('POST', '/api/v1/gateway/kendala', 'budi.fo', ['place_type' => 'room', 'room_id' => $form['rooms'][0]['id'], 'category_id' => $form['categories'][0]['id'], 'source' => $form['sources'][0]['key'], 'priority' => 'mendesak', 'description' => 'AC bocor'])->assertOk();
+    Sanctum::actingAs($this->foStaff);
+    $this->postJson('/api/v1/app/permintaan', ['room' => '1206', 'kinds' => ['towel'], 'priority' => 'biasa'])->assertOk();
+    app('auth')->forgetGuards();
+
+    $summary = gateway('GET', '/api/v1/gateway/ringkasan', 'gm.satu')->assertOk()->json();
+    expect($summary['date'])->toBe(today()->toDateString())
+        ->and($summary['issues'])->toMatchArray(['new' => 1, 'urgent' => 1])
+        ->and($summary['requests'])->toMatchArray(['new' => 1, 'claimed' => 0])
+        ->and($summary)->toHaveKeys(['checklist', 'departments', 'top_pending']);
+});
+
+it('shows GM the tasks of a department today, with the unfinished ones, but not Staff or an HOD of another department', function () {
+    $gsa = Position::factory()->for($this->fo)->create(['name' => 'GSA']);
+    Task::factory()->for($gsa)->create(['title' => 'Cek lobby', 'sort' => 1]);
+    Task::factory()->for($gsa)->create(['title' => 'Buka kasir', 'sort' => 2]);
+    $gm = User::factory()->role(Role::Gm)->create(['employee_id' => Employee::factory()->for($this->fo)->create(['username' => 'gm.dua'])->id]);
+    $hod = User::factory()->role(Role::Hod)->create(['employee_id' => Employee::factory()->for($this->hk)->create(['username' => 'made.hk'])->id]);
+    $hod->departments()->attach($this->hk);
+    $url = "/api/v1/gateway/ringkasan/{$this->fo->id}";
+
+    gateway('GET', $url, 'budi.fo')->assertForbidden();
+    gateway('GET', $url, 'made.hk')->assertForbidden();
+
+    // Belum dibuka: semua tugas belum diisi.
+    $before = gateway('GET', $url, 'gm.dua')->assertOk()->json();
+    expect($before['positions'])->toHaveCount(1)->and($before['positions'][0])->toMatchArray(['name' => 'GSA', 'started' => false, 'total' => 2, 'done' => 0])
+        ->and(collect($before['positions'][0]['tasks'])->pluck('status')->all())->toBe([null, null]);
+
+    // HOD departemen ini membuka checklist dan menyelesaikan satu tugas.
+    $fo = User::factory()->role(Role::Hod)->create(['employee_id' => Employee::factory()->for($this->fo)->create(['username' => 'ketut.hod'])->id]);
+    $fo->departments()->attach($this->fo);
+    $id = gateway('POST', '/api/v1/gateway/jabatan/mulai', 'ketut.hod', ['position' => $gsa->id, 'date' => now()->toDateString()])->assertOk()->json('id');
+    $item = Checklist::findOrFail($id)->items()->orderBy('sort')->first();
+    gateway('PATCH', "/api/v1/gateway/checklists/{$id}/items/{$item->id}", 'ketut.hod', ['status' => 'done'])->assertOk();
+
+    $after = gateway('GET', $url, 'gm.dua')->assertOk()->json();
+    expect($after['positions'][0])->toMatchArray(['started' => true, 'total' => 2, 'done' => 1])
+        ->and(collect($after['positions'][0]['tasks'])->pluck('status')->all())->toBe(['done', null]);
+});
+
+it('gives GM the room-issue insight (top categories, repeat rooms, heatmap) and refuses Staff and HOD', function () {
+    $gm = User::factory()->role(Role::Gm)->create(['employee_id' => Employee::factory()->for($this->fo)->create(['username' => 'gm.tiga'])->id]);
+    $hod = User::factory()->role(Role::Hod)->create(['employee_id' => Employee::factory()->for($this->hk)->create(['username' => 'made.hk2'])->id]);
+    $hod->departments()->attach($this->hk);
+    $form = gateway('GET', '/api/v1/gateway/kendala/form', 'budi.fo')->assertOk()->json();
+    gateway('POST', '/api/v1/gateway/kendala', 'budi.fo', ['place_type' => 'room', 'room_id' => $form['rooms'][0]['id'], 'category_id' => $form['categories'][0]['id'], 'source' => $form['sources'][0]['key'], 'priority' => 'mendesak', 'description' => 'AC bocor'])->assertOk();
+
+    gateway('GET', '/api/v1/gateway/wawasan/kendala', 'budi.fo')->assertForbidden();
+    gateway('GET', '/api/v1/gateway/wawasan/kendala', 'made.hk2')->assertForbidden();
+
+    $insight = gateway('GET', '/api/v1/gateway/wawasan/kendala?hari=7', 'gm.tiga')->assertOk()->json();
+    expect($insight['days'])->toBe(7)->and($insight['total'])->toBe(1)->and($insight['open'])->toBe(1)
+        ->and($insight['categories'][0]['count'])->toBe(1)
+        ->and(collect($insight['floors'])->flatMap(fn ($f) => $f['rooms'])->firstWhere('number', '1206'))->toMatchArray(['count' => 1, 'urgent' => 1]);
+    gateway('GET', '/api/v1/gateway/wawasan/kendala?hari=999', 'gm.tiga')->assertOk()->assertJsonPath('days', 30);
+    gateway('GET', '/api/v1/gateway/ringkasan', 'gm.tiga')->assertOk()->assertJsonPath('analytics', true);
+});
+
+it('gives GM the Insight and guest-request reports, and refuses Staff', function () {
+    $gm = User::factory()->role(Role::Gm)->create(['employee_id' => Employee::factory()->for($this->fo)->create(['username' => 'gm.empat'])->id]);
+    Sanctum::actingAs($this->foStaff);
+    $this->postJson('/api/v1/app/permintaan', ['room' => '1206', 'kinds' => ['towel'], 'priority' => 'biasa'])->assertOk();
+    app('auth')->forgetGuards();
+
+    foreach (['insight', 'permintaan'] as $report) {
+        gateway('GET', "/api/v1/gateway/wawasan/{$report}", 'budi.fo')->assertForbidden();
+    }
+
+    $insight = gateway('GET', '/api/v1/gateway/wawasan/insight', 'gm.empat')->assertOk()->json();
+    expect($insight['days'])->toBe(7)->and($insight['kpi']['requests'])->toBe(1)->and($insight['kpi']['open'])->toBe(1)
+        ->and($insight['by_hour'])->toHaveCount(24)->and($insight)->toHaveKeys(['findings', 'by_staff', 'rooms']);
+
+    $requests = gateway('GET', '/api/v1/gateway/wawasan/permintaan?hari=30', 'gm.empat')->assertOk()->json();
+    expect($requests['days'])->toBe(30)->and($requests['kpi']['total'])->toBe(1)->and($requests['by_kind'][0]['count'])->toBe(1)
+        ->and($requests['waiting'])->toHaveCount(1)->and($requests['waiting'][0]['room'])->toBe('1206');
+});
+
+it('gives GM the Problems and Monthly reports from checklist data, and refuses Staff', function () {
+    $gsa = Position::factory()->for($this->fo)->create(['name' => 'GSA']);
+    Task::factory()->for($gsa)->create(['title' => 'Cek lobby', 'sort' => 1]);
+    $gm = User::factory()->role(Role::Gm)->create(['employee_id' => Employee::factory()->for($this->fo)->create(['username' => 'gm.lima'])->id]);
+    $hod = User::factory()->role(Role::Hod)->create(['employee_id' => Employee::factory()->for($this->fo)->create(['username' => 'ketut.fo'])->id]);
+    $hod->departments()->attach($this->fo);
+    foreach (['masalah', 'bulanan'] as $report) {
+        gateway('GET', "/api/v1/gateway/wawasan/{$report}", 'budi.fo')->assertForbidden();
+    }
+
+    $id = gateway('POST', '/api/v1/gateway/jabatan/mulai', 'ketut.fo', ['position' => $gsa->id, 'date' => now()->toDateString()])->assertOk()->json('id');
+    $item = Checklist::findOrFail($id)->items()->first();
+    gateway('PATCH', "/api/v1/gateway/checklists/{$id}/items/{$item->id}", 'ketut.fo', ['status' => 'pending', 'note' => 'Kunci hilang'])->assertOk();
+
+    $problems = gateway('GET', '/api/v1/gateway/wawasan/masalah', 'gm.lima')->assertOk()->json();
+    expect($problems['ranked'][0])->toMatchArray(['title' => 'Cek lobby', 'pending' => 1])
+        ->and($problems['reasons'][0]['note'])->toBe('Kunci hilang')
+        ->and($problems['heatmap']['labels'])->toHaveCount(7)->and($problems)->toHaveKeys(['chronic', 'streak', 'count']);
+
+    DB::table('report_snapshots')->insert(['date' => now()->subMonth()->startOfMonth()->toDateString(), 'department_id' => $this->fo->id, 'position_name' => 'GSA', 'checklists' => 20, 'items' => 100, 'done' => 80, 'ongoing' => 5, 'pending' => 10, 'blank' => 5, 'created_at' => now(), 'updated_at' => now()]);
+    $monthly = gateway('GET', '/api/v1/gateway/wawasan/bulanan', 'gm.lima')->assertOk()->json();
+    expect($monthly['months'][0])->toMatchArray(['month' => now()->subMonth()->format('Y-m'), 'score' => 80])
+        ->and($monthly['month'])->toBe($monthly['months'][0]['month'])->and($monthly['departments'][0])->toMatchArray(['name' => $this->fo->name, 'score' => 80]);
 });

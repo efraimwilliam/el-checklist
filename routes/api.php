@@ -5,6 +5,8 @@ use App\Http\Controllers\LostItemController;
 use App\Http\Controllers\Api\GatewayRenameController;
 use App\Http\Controllers\Api\GatewayPhotoController;
 use App\Http\Controllers\Api\GatewayPositionController;
+use App\Http\Controllers\Api\GatewayInsightController;
+use App\Http\Controllers\Api\GatewaySummaryController;
 use App\Http\Controllers\Api\GatewayMediaController;
 use App\Http\Controllers\Api\AizenController;
 use App\Http\Middleware\EnsureAizenSignature;
@@ -112,6 +114,13 @@ Route::middleware([EnsureAizenSignature::class, 'throttle:60,1'])->prefix('v1/ai
 Route::middleware([EnsurePortalGateway::class, 'throttle:240,1'])->prefix('v1/gateway')->group(function () {
     Route::get('/badges', [AuthController::class, 'badges']);
     Route::post('/rename', GatewayRenameController::class);
+    Route::get('/ringkasan', GatewaySummaryController::class);
+    Route::get('/wawasan/kendala', [GatewayInsightController::class, 'issues']);
+    Route::get('/wawasan/insight', [GatewayInsightController::class, 'insight']);
+    Route::get('/wawasan/permintaan', [GatewayInsightController::class, 'requests']);
+    Route::get('/wawasan/masalah', [GatewayInsightController::class, 'problems']);
+    Route::get('/wawasan/bulanan', [GatewayInsightController::class, 'monthly']);
+    Route::get('/ringkasan/{department}', [GatewaySummaryController::class, 'department'])->whereNumber('department');
     Route::get('/jabatan', [GatewayPositionController::class, 'index']);
     Route::post('/jabatan/mulai', [GatewayPositionController::class, 'start'])->middleware('throttle:60,1');
 
