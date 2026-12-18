@@ -29,7 +29,15 @@ class RoomIssueController extends Controller
         $user = $request->user();
         $done = $request->query('status') === 'selesai';
 
-        $issues = RoomIssue::visibleTo($user)->with(['room', 'category', 'department', 'assignedPosition', 'assignedEmployee', 'claimer.employee'])
+        // Pencarian (nomor kamar, lokasi, kategori, uraian) dan tanggal lapor (satu hari, ?tanggal=YYYY-MM-DD) untuk aplikasi mobile.
+        $term = trim((string) $request->query('q', ''));
+        $day = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->query('tanggal', '')) ? $request->query('tanggal') : null;
+        $like = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], mb_substr($term, 0, 80)).'%';
+
+        $issues = RoomIssue::visibleTo($user)->with(['room', 'category', 'department', 'assignedPosition', 'assignedEmployee', 'claimer.employee', 'updates.photos'])
+            ->when($term !== '', fn ($q) => $q->where(fn ($w) => $w->where('description', 'like', $like)->orWhere('location', 'like', $like)
+                ->orWhereHas('room', fn ($r) => $r->where('number', 'like', $like))->orWhereHas('category', fn ($c) => $c->where('name', 'like', $like))))
+            ->when($day, fn ($q) => $q->whereDate('created_at', $day))
             ->where('status', $done ? '=' : '!=', RoomIssue::STATUS_DONE)
             ->when(! $done, fn ($q) => $q->orderByRaw("case when priority = 'mendesak' then 0 else 1 end"))
             ->orderByDesc($done ? 'completed_at' : 'created_at')
@@ -69,6 +77,11 @@ class RoomIssueController extends Controller
             'claimed_at' => $issue->claimed_at?->toIso8601String(),
             'completed_at' => $issue->completed_at?->toIso8601String(),
             'completer' => $issue->completer?->name(),
+            // Riwayat tempat yang sama (kamar atau lokasi): kendala lain, terbaru dulu.
+            'place_history' => RoomIssue::visibleTo($user)->with(['category', 'room'])->whereKeyNot($issue->id)
+                ->where(fn ($q) => $issue->room_id ? $q->where('room_id', $issue->room_id) : $q->where('location', $issue->location))
+                ->orderByDesc('created_at')->limit(20)->get()
+                ->map(fn (RoomIssue $h) => ['id' => $h->id, 'category' => $h->category?->name, 'status' => $h->status, 'status_label' => RoomIssue::statusLabels()[$h->status] ?? $h->status, 'priority' => $h->priority, 'excerpt' => Str::limit($h->description, 100), 'created_at' => $h->created_at?->toIso8601String()])->values(),
             'can' => collect(['claim', 'work', 'release'])->mapWithKeys(fn ($ability) => [$ability => $user->can($ability, $issue)]),
             'updates' => $issue->updates->sortBy('created_at')->values()->map(fn (RoomIssueUpdate $update) => [
                 'id' => $update->id,
@@ -98,6 +111,9 @@ class RoomIssueController extends Controller
             'claimer' => $issue->claimer?->name(),
             'for_me' => $issue->isForUser($user),
             'created_at' => $issue->created_at?->toIso8601String(),
+            // Foto pertama (dari catatan riwayat mana pun) untuk gambar mini di daftar; hanya bila updates.photos sudah dimuat.
+            'photo' => $issue->relationLoaded('updates') ? ($issue->updates->flatMap->photos->first()?->id) : null,
+            'photo_count' => $issue->relationLoaded('updates') ? $issue->updates->flatMap->photos->count() : 0,
         ];
     }
 }

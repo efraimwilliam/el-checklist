@@ -37,7 +37,8 @@ class ChecklistController extends Controller
         $checklists = Checklist::query()
             ->where('employee_id', $user->employee_id)
             ->whereDate('date', '>=', $today->subDays(self::DAYS_BACK))
-            ->whereDate('date', '<=', $today)
+            // ?besok=1 (aplikasi mobile) menyertakan checklist untuk besok yang sudah ditugaskan; tanpa itu tampilan lama tidak berubah.
+            ->whereDate('date', '<=', $request->boolean('besok') ? $today->addDay() : $today)
             ->orderByDesc('date')->orderBy('id')->limit(60)->get();
 
         return response()->json(['checklists' => $checklists->map(fn (Checklist $c) => $this->summary($c, $user))->values()]);

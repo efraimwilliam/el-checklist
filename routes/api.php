@@ -1,5 +1,10 @@
 <?php
 
+use App\Http\Middleware\EnsurePortalGateway;
+use App\Http\Controllers\LostItemController;
+use App\Http\Controllers\Api\GatewayRenameController;
+use App\Http\Controllers\Api\GatewayPhotoController;
+use App\Http\Controllers\Api\GatewayMediaController;
 use App\Http\Controllers\Api\AizenController;
 use App\Http\Middleware\EnsureAizenSignature;
 use App\Http\Controllers\Api\AuthController;
@@ -99,4 +104,40 @@ Route::middleware([EnsureAizenSignature::class, 'throttle:60,1'])->prefix('v1/ai
     Route::get('/checklist', [AizenController::class, 'checklist'])->name('api.aizen.checklist');
     Route::get('/kamar', [AizenController::class, 'kamar'])->name('api.aizen.kamar');
     Route::get('/tertinggal', [AizenController::class, 'tertinggal'])->name('api.aizen.tertinggal');
+});
+
+// Gateway mobile di Portal (server ke server, atas nama pegawai): daftar rute dipilih, bukan seluruh /v1/app.
+// Tanda tangan HMAC dengan PORTAL_GATEWAY_SECRET (kosong = mati). Aturan dan Gate/Policy sama dengan aplikasi Android.
+Route::middleware([EnsurePortalGateway::class, 'throttle:240,1'])->prefix('v1/gateway')->group(function () {
+    Route::get('/badges', [AuthController::class, 'badges']);
+    Route::post('/rename', GatewayRenameController::class);
+
+    Route::get('/tertinggal', [LostItemController::class, 'list']);
+    Route::post('/tertinggal', [GatewayMediaController::class, 'storeLost'])->middleware('throttle:30,1');
+    Route::post('/tertinggal/{item}/status', [LostItemController::class, 'updateStatus'])->whereNumber('item');
+    Route::get('/tertinggal/{item}/foto', [LostItemController::class, 'photo'])->whereNumber('item');
+
+    Route::get('/checklists', [AppChecklistController::class, 'index']);
+    Route::get('/checklists/{checklist}', [AppChecklistController::class, 'show']);
+    Route::patch('/checklists/{checklist}/items/{item}', [ChecklistItemController::class, 'update'])->scopeBindings();
+    Route::patch('/checklists/{checklist}', [ChecklistController::class, 'meta']);
+    Route::post('/checklists/{checklist}/items/{item}/photos', [GatewayPhotoController::class, 'store'])->scopeBindings()->middleware('throttle:60,1');
+    Route::get('/checklists/{checklist}/photos/{photo}', [ChecklistPhotoController::class, 'show']);
+    Route::delete('/checklists/{checklist}/photos/{photo}', [ChecklistPhotoController::class, 'destroy']);
+
+    Route::get('/kendala/form', [AppRoomIssueController::class, 'form']);
+    Route::post('/kendala', [GatewayMediaController::class, 'storeIssue'])->middleware('throttle:60,1');
+    Route::get('/kendala', [AppRoomIssueController::class, 'index']);
+    Route::get('/kendala/{issue}', [AppRoomIssueController::class, 'show'])->whereNumber('issue');
+    Route::get('/kendala/{issue}/foto/{photo}', [RoomIssueController::class, 'photo'])->whereNumber(['issue', 'photo']);
+    Route::post('/kendala/{issue}/ambil', [RoomIssueController::class, 'claim'])->whereNumber('issue');
+    Route::post('/kendala/{issue}/lepas', [RoomIssueController::class, 'release'])->whereNumber('issue');
+    Route::post('/kendala/{issue}/status', [GatewayMediaController::class, 'progress'])->whereNumber('issue')->middleware('throttle:60,1');
+
+    Route::get('/permintaan', [AppGuestRequestController::class, 'index']);
+    Route::get('/permintaan/form', [AppGuestRequestController::class, 'form']);
+    Route::post('/permintaan', [GuestRequestController::class, 'store']);
+    Route::post('/permintaan/{guestRequest}/ambil', [GuestRequestController::class, 'claim'])->whereNumber('guestRequest');
+    Route::post('/permintaan/{guestRequest}/selesai', [GuestRequestController::class, 'complete'])->whereNumber('guestRequest');
+    Route::post('/permintaan/{guestRequest}/lepas', [GuestRequestController::class, 'release'])->whereNumber('guestRequest');
 });

@@ -6,6 +6,7 @@ use App\Chat\ChatPoster;
 use App\Models\LostItem;
 use App\Models\Room;
 use App\Support\PhotoReencoder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -49,7 +50,7 @@ class LostItemController extends Controller
         ]);
     }
 
-    public function store(Request $request, ChatPoster $poster): RedirectResponse
+    public function store(Request $request, ChatPoster $poster): RedirectResponse|JsonResponse
     {
         Gate::authorize('lost-found');
         $data = $request->validate([
@@ -80,6 +81,10 @@ class LostItemController extends Controller
             'found_by' => $request->user()->id, 'found_at' => now(), 'status' => LostItem::STATUS_STORED,
         ]);
 
+        if ($request->is('api/*')) {
+            return response()->json(['id' => $item->id, 'message' => __('Barang tertinggal dicatat.')]);
+        }
+
         if ($thread = $poster->target($request)) {
             $poster->card($thread, $request->user(), ['lost_item_id' => $item->id]);
 
@@ -90,7 +95,7 @@ class LostItemController extends Controller
     }
 
     /** Perbarui status (Diambil tamu / Dikirim / Tidak diambil / kembali Disimpan) + catatan (nama penerima, resi, alasan). */
-    public function updateStatus(Request $request, LostItem $item, ChatPoster $poster): RedirectResponse
+    public function updateStatus(Request $request, LostItem $item, ChatPoster $poster): RedirectResponse|JsonResponse
     {
         Gate::authorize('lost-found');
         $data = $request->validate([
@@ -108,6 +113,10 @@ class LostItemController extends Controller
             'resolved_at' => $resolved ? now() : null,
         ]);
 
+        if ($request->is('api/*')) {
+            return response()->json(['message' => __('Status barang diperbarui.')]);
+        }
+
         if ($thread = $poster->target($request)) {
             $message = $poster->post($thread, $request->user(), __('Status barang tertinggal: :status', ['status' => LostItem::statusLabels()[$item->status]]).($item->resolution_note ? ' · '.$item->resolution_note : ''));
             $message->update(['lost_item_id' => $item->id]);
@@ -116,6 +125,30 @@ class LostItemController extends Controller
         }
 
         return back()->with('status', __('Status barang diperbarui.'));
+    }
+
+    /** Daftar untuk aplikasi HP (JSON): 60 terbaru, penyaring status seperti halaman web. */
+    public function list(Request $request): JsonResponse
+    {
+        Gate::authorize('lost-found');
+        $status = (string) $request->query('status', 'all');
+
+        $items = LostItem::with(['room', 'finder.employee'])
+            ->when(in_array($status, LostItem::STATUSES, true), fn ($q) => $q->where('status', $status))
+            ->orderByDesc('found_at')->orderByDesc('id')->limit(60)->get();
+
+        return response()->json(['items' => $items->map(fn (LostItem $item) => [
+            'id' => $item->id,
+            'place' => $item->placeTitle(),
+            'description' => $item->description,
+            'stored_at' => $item->stored_at,
+            'status' => $item->status,
+            'status_label' => LostItem::statusLabels()[$item->status] ?? $item->status,
+            'found_at' => $item->found_at?->toIso8601String(),
+            'finder' => $item->finder?->name(),
+            'resolution_note' => $item->resolution_note,
+            'has_photo' => $item->photo_path !== null,
+        ])->values()]);
     }
 
     public function photo(LostItem $item): StreamedResponse

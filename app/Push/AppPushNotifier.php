@@ -36,33 +36,53 @@ final class AppPushNotifier
         [$issueIds, $requestIds] = [$this->queued['kendala'], $this->queued['permintaan']];
         $this->queued = ['kendala' => [], 'permintaan' => []];
         $devices = $this->devices();
-        if ($devices->isEmpty()) {
+        $portal = PortalPush::enabled();
+        if ($devices->isEmpty() && ! $portal) {
             return 0;
         }
+        $users = $portal ? $this->appUsers() : collect();
 
         $sent = 0;
         foreach (RoomIssue::with(['room', 'category'])->whereKey($issueIds)->get() as $issue) {
-            $sent += $this->deliver($devices, fn (User $user) => $user->id !== $issue->reported_by && Gate::forUser($user)->allows('room-issues') && $issue->isForUser($user), [
+            $wants = fn (User $user) => $user->id !== $issue->reported_by && Gate::forUser($user)->allows('room-issues') && $issue->isForUser($user);
+            $message = [
                 'title' => __('Kendala baru').' · '.$issue->placeTitle(),
                 'body' => collect([$issue->category?->name ?? __('Tanpa kategori'), $issue->priority === 'mendesak' ? __('Mendesak') : null])->filter()->join(' · '),
                 'data' => ['type' => 'kendala', 'id' => (string) $issue->id],
                 'tag' => 'kendala-'.$issue->id,
-            ]);
+            ];
+            $sent += $this->deliver($devices, $wants, $message);
+            $this->deliverToPortal($users, $wants, $message);
         }
 
         // Permintaan dari satu form / pesan: satu notifikasi per kamar + departemen tujuan.
         $groups = GuestRequest::with('room')->whereKey($requestIds)->get()->groupBy(fn (GuestRequest $r) => $r->room_id.'-'.$r->assigned_department_id);
         foreach ($groups as $items) {
             $first = $items->first();
-            $sent += $this->deliver($devices, fn (User $user) => $user->id !== $first->requested_by && Gate::forUser($user)->allows('guest-requests') && $first->isForUser($user), [
+            $wants = fn (User $user) => $user->id !== $first->requested_by && Gate::forUser($user)->allows('guest-requests') && $first->isForUser($user);
+            $message = [
                 'title' => __('Permintaan tamu').' · '.__('Kamar').' '.$first->room?->number,
                 'body' => $items->map->label()->join(', ').($items->contains('priority', 'mendesak') ? ' · '.__('Mendesak') : ''),
                 'data' => ['type' => 'permintaan', 'id' => (string) $first->id],
                 'tag' => 'permintaan-'.$first->room_id,
-            ]);
+            ];
+            $sent += $this->deliver($devices, $wants, $message);
+            $this->deliverToPortal($users, $wants, $message);
         }
 
         return $sent;
+    }
+
+    /** Pegawai yang boleh memakai aplikasi: kandidat penerima push lewat Portal (HP-nya didaftarkan di Portal, bukan di sini). */
+    private function appUsers(): Collection
+    {
+        return User::with('employee')->whereHas('employee', fn ($q) => $q->where('is_active', true))->get()->filter(fn (User $user) => $user->canUseApp())->values();
+    }
+
+    private function deliverToPortal(Collection $users, callable $wants, array $message): void
+    {
+        $usernames = $users->filter(fn (User $user) => $wants($user))->map(fn (User $user) => (string) $user->employee?->username)->filter()->values()->all();
+        PortalPush::send($usernames, $message);
     }
 
     /** Perangkat yang login dan sudah memberi token notifikasi (token login belum melewati batas mutlak). */

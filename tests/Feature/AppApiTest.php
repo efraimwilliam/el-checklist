@@ -59,6 +59,16 @@ it('refuses employees without app access', function () {
     appLogin('tamu')->assertStatus(422)->assertJsonPath('message', 'Anda belum memiliki akses ke aplikasi ini. Hubungi HR / Administrator.');
 });
 
+it('includes tomorrow\'s checklist only when the mobile app asks for it', function () {
+    $token = appToken();
+    $today = makeChecklist($this->budi, $this->gsa, null, null);
+    $tomorrow = makeChecklist($this->budi, $this->gsa, CarbonImmutable::tomorrow(), null);
+    makeChecklist($this->budi, $this->gsa, CarbonImmutable::today()->addDays(3), null);
+
+    $this->withToken($token)->getJson('/api/v1/app/checklists')->assertOk()->assertJsonCount(1, 'checklists')->assertJsonPath('checklists.0.id', $today->id);
+    $this->withToken($token)->getJson('/api/v1/app/checklists?besok=1')->assertOk()->assertJsonCount(2, 'checklists')->assertJsonPath('checklists.0.id', $tomorrow->id);
+});
+
 it('lists only the staff member\'s own recent checklists', function () {
     $token = appToken();
     $mine = makeChecklist($this->budi, $this->gsa, null, null);

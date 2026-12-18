@@ -54,6 +54,13 @@ return [
         'ai' => (bool) env('AIZEN_AI_ENABLED', false),
     ],
 
+    // Gateway mobile di Portal memanggil /api/v1/gateway/* atas nama pegawai (HMAC; >= 32 huruf; kosong = mati).
+    'portal_gateway' => [
+        'secret' => env('PORTAL_GATEWAY_SECRET'),
+        // Alamat Portal untuk meminta push ke aplikasi HP (kosong = tidak dikirim). Rahasia sama dengan di atas.
+        'url' => rtrim((string) env('PORTAL_NOTIFY_URL'), '/'),
+    ],
+
     'sso' => [
         'enabled' => (bool) env('SSO_ENABLED', true),
         'portal_url' => rtrim((string) env('SSO_PORTAL_URL'), '/'),

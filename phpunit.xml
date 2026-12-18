@@ -21,6 +21,7 @@
         <!-- Seluruh tes jalan dalam satu proses; tes foto (GD) memakai gambar besar, jadi 128 MB bawaan PHP tidak cukup. -->
         <ini name="memory_limit" value="512M"/>
         <env name="APP_ENV" value="testing"/>
+        <env name="PORTAL_NOTIFY_URL" value=""/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
