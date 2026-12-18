@@ -230,3 +230,28 @@ it('reports an issue with photos, then finds it by search and date, and shows th
     $history = gateway('GET', "/api/v1/gateway/kendala/{$id}", 'budi.fo')->assertOk()->json('issue.place_history');
     expect(collect($history)->pluck('id')->all())->toBe([$old->id]);
 });
+
+it('lets an HOD see and open position checklists of their department, and keeps Staff out', function () {
+    $gsa = Position::factory()->for($this->fo)->create(['name' => 'GSA']);
+    Task::factory()->for($gsa)->create(['title' => 'Cek lobby']);
+    $room = Position::factory()->for($this->hk)->create(['name' => 'Room Attendant']);
+    Task::factory()->for($room)->create(['title' => 'Cek minibar']);
+    $hod = User::factory()->role(Role::Hod)->create(['employee_id' => Employee::factory()->for($this->fo)->create(['username' => 'made.hod'])->id]);
+    $hod->departments()->attach($this->fo);
+
+    gateway('GET', '/api/v1/gateway/jabatan', 'budi.fo')->assertForbidden();
+
+    $board = gateway('GET', '/api/v1/gateway/jabatan', 'made.hod')->assertOk()->json();
+    expect($board['departments'])->toHaveCount(1)->and($board['cards'])->toHaveCount(1)
+        ->and($board['cards'][0])->toMatchArray(['name' => 'GSA', 'checklist_id' => null, 'total' => 1, 'filled' => 0])
+        ->and($board['can_start'])->toBeTrue();
+
+    $id = gateway('POST', '/api/v1/gateway/jabatan/mulai', 'made.hod', ['position' => $gsa->id, 'date' => now()->toDateString()])->assertOk()->json('id');
+    gateway('POST', '/api/v1/gateway/jabatan/mulai', 'made.hod', ['position' => $gsa->id, 'date' => now()->toDateString()])->assertOk()->assertJsonPath('id', $id);
+    gateway('GET', '/api/v1/gateway/jabatan', 'made.hod')->assertJsonPath('cards.0.checklist_id', $id);
+    gateway('GET', "/api/v1/gateway/checklists/$id", 'made.hod')->assertOk()->assertJsonPath('checklist.position', 'GSA')->assertJsonCount(1, 'checklist.items');
+
+    // Jabatan departemen lain dan hari esok ditolak.
+    gateway('POST', '/api/v1/gateway/jabatan/mulai', 'made.hod', ['position' => $room->id, 'date' => now()->toDateString()])->assertForbidden();
+    gateway('POST', '/api/v1/gateway/jabatan/mulai', 'made.hod', ['position' => $gsa->id, 'date' => now()->addDay()->toDateString()])->assertStatus(422);
+});
