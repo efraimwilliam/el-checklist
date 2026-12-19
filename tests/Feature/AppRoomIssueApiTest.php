@@ -90,3 +90,22 @@ it('hides issues of other departments and the whole menu when the feature is off
     $this->getJson('/api/v1/app/me')->assertJsonPath('user.features.kendala', false);
     $this->getJson('/api/v1/app/kendala')->assertForbidden();
 });
+
+it('lets a HOD browse other departments\' issues without being able to take them', function () {
+    $issue = RoomIssue::create(['room_id' => $this->room->id, 'category_id' => $this->ac->id, 'source' => 'tamu', 'description' => 'AC bocor',
+        'priority' => 'biasa', 'reported_by' => $this->foStaff->id, 'assigned_department_id' => $this->eng->id, 'status' => 'baru']);
+
+    Sanctum::actingAs(User::factory()->hodOf($this->hk)->create());
+    $this->getJson('/api/v1/app/kendala')->assertOk()->assertJsonPath('issues.0.id', $issue->id)
+        ->assertJsonPath('issues.0.for_me', false)->assertJsonPath('issues.0.can.claim', false);
+    $this->getJson("/api/v1/app/kendala/{$issue->id}")->assertOk()->assertJsonPath('issue.can.claim', false);
+    $this->postJson("/api/v1/app/kendala/{$issue->id}/ambil")->assertForbidden();
+
+    // HOD departemen tujuan tetap boleh mengambil; Staff departemen lain tetap tidak melihatnya.
+    Sanctum::actingAs(User::factory()->hodOf($this->eng)->create());
+    $this->getJson('/api/v1/app/kendala')->assertJsonPath('issues.0.can.claim', true);
+    Sanctum::actingAs($this->foStaff);
+    $this->getJson('/api/v1/app/kendala')->assertJsonCount(1, 'issues'); // dia pelapornya
+    Sanctum::actingAs(appUserOf($this->hk));
+    $this->getJson('/api/v1/app/kendala')->assertJsonCount(0, 'issues');
+});

@@ -265,6 +265,16 @@ class RoomIssue extends Model
     }
 
     /** Admin / HR / GM melihat semua; lainnya hanya yang dilaporkan sendiri atau yang menjadi tugasnya (departemen, jabatan, atau pegawai). */
+    /**
+     * Daftar kendala yang boleh dibuka dan dilihat (daftar, detail, riwayat tempat): sama dengan visibleTo, ditambah HOD yang melihat
+     * semua departemen untuk koordinasi. Mengambil dan mengerjakannya tetap hanya untuk departemen tujuannya (RoomIssuePolicy).
+     * Laporan dan Wawasan memakai visibleTo yang lebih sempit.
+     */
+    public function scopeBrowsableBy(Builder $query, User $user): Builder
+    {
+        return $user->role === Role::Hod ? $query : $query->visibleTo($user);
+    }
+
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
         if ($user->role->seesAllDepartments()) {

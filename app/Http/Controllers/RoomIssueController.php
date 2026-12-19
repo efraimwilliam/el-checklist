@@ -54,7 +54,7 @@ class RoomIssueController extends Controller
         $dir = in_array($request->query('arah'), ['asc', 'desc'], true) ? (string) $request->query('arah') : ($sort === 'dicatat' ? 'desc' : 'asc');
 
         // Penyaring departemen / kategori / lokasi (tanpa status): dipakai daftar dan hitungan per status di chip.
-        $filtered = fn () => RoomIssue::visibleTo($user)
+        $filtered = fn () => RoomIssue::browsableBy($user)
             ->when($departmentId, fn ($q, $id) => $q->where('assigned_department_id', $id))
             ->when($categoryId, fn ($q, $id) => $q->where('category_id', $id))
             ->when($search, function ($q, $term) {

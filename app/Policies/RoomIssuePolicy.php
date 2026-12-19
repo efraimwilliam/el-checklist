@@ -9,7 +9,7 @@ use App\Models\User;
 /**
  * Hak atas kendala, selalu dicek di server. "Tugasnya" = kendala diteruskan ke departemennya, jabatan checklistnya, atau dirinya
  * (RoomIssue::isForUser); HOD memegang semua tujuan di departemennya.
- * - Lihat: Admin / HR / GM semua; lainnya yang dilaporkan sendiri atau yang menjadi tugasnya.
+ * - Lihat: Admin / HR / GM / HOD semua; Staff yang dilaporkan sendiri atau yang menjadi tugasnya. HOD hanya melihat kendala departemen lain: mengambil dan mengerjakannya tetap hanya untuk departemen tujuannya.
  * - Mengambil (`claim`): yang kendalanya diteruskan kepadanya, HR, Administrator; GM hanya melihat.
  * - Mengisi status Done / Ongoing / Pending (`work`): hanya setelah diambil, oleh yang mengambil, HOD departemennya, HR, Administrator.
  * - Kendala yang sudah selesai terkunci; hanya HR / Administrator yang bisa membukanya kembali (`reopen`).
@@ -30,6 +30,7 @@ class RoomIssuePolicy
     public function view(User $user, RoomIssue $issue): bool
     {
         return $user->role->seesAllDepartments()
+            || $user->role === Role::Hod
             || $issue->reported_by === $user->id
             || $issue->isForUser($user)
             || $issue->updates()->where('user_id', $user->id)->exists();
