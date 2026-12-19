@@ -35,6 +35,10 @@ class SettingsController extends Controller
             'quickStates' => collect(ChecklistSettings::QUICK_ENTRY)->map(fn ($option, $key) => $settings->get($key) !== '0')->all(),
             'quickOtherDepartmentId' => $settings->quickOtherDepartmentId(),
             'telegramHelpVideo' => $settings->get('telegram_help_video'),
+            'whatsappSync' => $settings->whatsappSync(),
+            'whatsappLastPull' => \Illuminate\Support\Facades\Cache::get('whatsapp.last_pull'),
+            'whatsappLastMessage' => \App\Models\WhatsAppMessage::max('sent_at'),
+            'whatsappLastRecord' => max(\App\Models\RoomIssue::where('source', 'whatsapp')->max('created_at'), \App\Models\GuestRequest::where('source', 'whatsapp')->max('created_at')),
             'allDepartments' => Department::where('is_active', true)->orderBy('sort')->orderBy('name')->get(),
             'defaultRequestDepartmentId' => \App\Models\GuestRequest::defaultDepartmentId(),
             'featureStates' => collect(ChecklistSettings::FEATURES)->map(fn ($feature, $key) => $settings->featureEnabled($key))->all(),
@@ -67,6 +71,15 @@ class SettingsController extends Controller
         }
 
         return redirect()->to(route('admin.settings.edit').'#fitur')->with('status', __('Pengaturan fitur disimpan.'));
+    }
+
+    /** Sakelar sinkronisasi otomatis WhatsApp -> Checklist (Administrator). Perubahan tercatat di Log aplikasi. */
+    public function updateWhatsapp(Request $request, ChecklistSettings $settings): RedirectResponse
+    {
+        Gate::authorize('manage-access');
+        $settings->setWhatsappSync($request->boolean('whatsapp_sync'));
+
+        return redirect()->to(route('admin.settings.edit').'#whatsapp')->with('status', __('Pengaturan sinkronisasi WhatsApp disimpan.'));
     }
 
     /** Ketik bebas di obrolan (Administrator): nyala / mati per bagian + tujuan bawaan permintaan "Lainnya". */

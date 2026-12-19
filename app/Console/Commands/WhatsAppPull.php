@@ -22,6 +22,11 @@ class WhatsAppPull extends Command
 
             return self::SUCCESS;
         }
+        if (! WhatsAppRecap::syncing()) { // bukan kegagalan: jadwal tidak boleh dianggap error saat sengaja dimatikan
+            $this->line('Sinkronisasi WhatsApp dimatikan di Pengaturan: dilewati.');
+
+            return self::SUCCESS;
+        }
         if ($this->option('hari-ini')) {
             $dates = array_filter([CarbonImmutable::today()->toDateString(), now()->hour < 2 ? CarbonImmutable::yesterday()->toDateString() : null]);
             $status = self::SUCCESS;

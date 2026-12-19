@@ -19,7 +19,7 @@ class WhatsAppAi
 
     public static function enabled(): bool
     {
-        return (bool) config('services.aizen.ai') && WhatsAppRecap::enabled();
+        return (bool) config('services.aizen.ai') && WhatsAppRecap::enabled() && WhatsAppRecap::syncing();
     }
 
     /** @return int jumlah pesan yang mendapat usulan */

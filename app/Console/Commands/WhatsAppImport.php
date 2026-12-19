@@ -19,6 +19,11 @@ class WhatsAppImport extends Command
 
     public function handle(WhatsAppRecap $recap): int
     {
+        if (! WhatsAppRecap::syncing()) {
+            $this->warn('Sinkronisasi WhatsApp dimatikan di Pengaturan: impor tidak dijalankan.');
+
+            return self::SUCCESS;
+        }
         $file = $this->argument('berkas');
         if (! is_file($file) || ! is_readable($file)) {
             $this->error('Berkas tidak ditemukan / tidak terbaca. Unggah _chat.txt (bukan .zip).');

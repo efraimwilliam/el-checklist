@@ -362,7 +362,7 @@ class ReportController extends Controller
     {
         Gate::authorize('view-checklists');
         abort_unless(\App\Reports\WhatsAppRecap::enabled() && self::canCloseWhatsapp($request->user()), 404);
-        abort_unless($whatsappMessage->ai_at && $whatsappMessage->ai_verdict === null && $whatsappMessage->kind === null, 404);
+        abort_unless(\App\Reports\WhatsAppRecap::syncing() && $whatsappMessage->ai_at && $whatsappMessage->ai_verdict === null && $whatsappMessage->kind === null, 404);
         $verdict = $request->validate(['verdict' => ['required', 'in:benar,salah']])['verdict'];
         $whatsappMessage->forceFill(['ai_verdict' => $verdict, 'ai_reviewed_by' => $request->user()->id])->save();
         if ($verdict === 'benar') {
@@ -473,6 +473,9 @@ class ReportController extends Controller
     {
         Gate::authorize('view-checklists');
         abort_unless(\App\Reports\WhatsAppRecap::enabled(), 404);
+        if (! \App\Reports\WhatsAppRecap::syncing()) {
+            return back()->withErrors(['sync' => __('Sinkronisasi WhatsApp dimatikan di Pengaturan.')]);
+        }
         if (! \Illuminate\Support\Facades\Cache::add('whatsapp.sync.lock', 1, 20)) {
             return back()->withErrors(['sync' => __('Sinkron baru saja dijalankan. Tunggu beberapa detik.')]);
         }

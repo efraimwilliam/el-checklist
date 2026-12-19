@@ -112,6 +112,25 @@ class ChecklistSettings
         return \App\Models\GuestRequest::kinds()->all()->get('other')?->department_id;
     }
 
+    /**
+     * Sinkronisasi otomatis WhatsApp -> Kendala / Permintaan / Barang tertinggal / Chronology (tarikan Aizen, impor, usulan AI).
+     * Menyala secara bawaan; hanya Administrator yang mengubah. Mati = tidak ada baris resmi baru bersumber WhatsApp;
+     * data lama tetap, input manual (web / aplikasi) tidak terpengaruh.
+     */
+    public function whatsappSync(): bool
+    {
+        return $this->get('whatsapp_sync') !== '0';
+    }
+
+    public function setWhatsappSync(bool $on): void
+    {
+        $was = $this->whatsappSync();
+        $this->put('whatsapp_sync', $on ? '1' : '0');
+        if ($was !== $on) {
+            \App\Audit\AuditLogger::record('whatsapp_sync.toggled', null, null, 'Sinkronisasi WhatsApp', ['status' => [$was ? 'Menyala' : 'Mati', $on ? 'Menyala' : 'Mati']]);
+        }
+    }
+
     /** Obrolan pekerjaan aktif? Mati secara bawaan; hanya Administrator yang menyalakan. Data tetap tersimpan saat dimatikan. */
     public function chatEnabled(): bool
     {

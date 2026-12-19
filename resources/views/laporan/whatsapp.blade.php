@@ -29,7 +29,7 @@
             <a href="{{ route('laporan.whatsapp.accuracy') }}" class="mt-1 block text-xs underline text-slate-600">{{ __('Akurasi pembacaan pesan') }}</a>
             <?php $lastPull = \Illuminate\Support\Facades\Cache::get('whatsapp.last_pull'); ?>
             <p class="mt-1 text-xs text-slate-500">{{ $lastPull ? __('Terakhir: :t', ['t' => \Illuminate\Support\Carbon::createFromTimestamp($lastPull, config('app.timezone'))->translatedFormat('d M H:i')]) : __('Belum pernah disinkron.') }}</p>
-            <p class="text-xs text-slate-400">{{ __('Otomatis tiap 10 menit.') }}</p>
+            <p class="text-xs {{ \App\Reports\WhatsAppRecap::syncing() ? 'text-slate-400' : 'font-medium text-rose-700' }}">{{ \App\Reports\WhatsAppRecap::syncing() ? __('Otomatis tiap 10 menit.') : __('Sinkronisasi dimatikan di Pengaturan.') }}</p>
             @error('sync')<p class="mt-1 text-xs text-rose-700">{{ $message }}</p>@enderror
         </form>
         <form method="GET" action="{{ route('laporan.whatsapp') }}">

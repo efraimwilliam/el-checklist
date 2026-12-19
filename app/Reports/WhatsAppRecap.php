@@ -33,9 +33,18 @@ class WhatsAppRecap
         return filled(config('services.aizen.token'));
     }
 
-    /** Tarik satu tanggal (Y-m-d) dari Aizen lalu olah. @return int jumlah pesan yang diterima */
+    /** Sakelar Pengaturan > Sinkronisasi WhatsApp: mati = tidak menarik, tidak mengimpor, tidak membuat baris resmi baru. */
+    public static function syncing(): bool
+    {
+        return app(\App\Checklists\ChecklistSettings::class)->whatsappSync();
+    }
+
+    /** Tarik satu tanggal (Y-m-d) dari Aizen lalu olah. @return int jumlah pesan yang diterima (0 bila sakelar mati) */
     public function pull(string $date): int
     {
+        if (! self::syncing()) {
+            return 0;
+        }
         $url = config('services.aizen.url');
         if ($url === '') {
             throw new RuntimeException('AIZEN_URL kosong.');
@@ -186,6 +195,9 @@ class WhatsAppRecap
         }
 
         $messages->filter->isDirty()->each->save();
+        if (! self::syncing()) { // pesan tetap dibaca untuk laporan Grup WhatsApp, tetapi tidak disalin ke data resmi
+            return;
+        }
         $this->sync($tasks, $reads, $date);
         $this->syncOthers($messages->whereIn('category', ['lost', 'chronology']), $reads, $date);
         $this->markPhotos($messages, $tasks, $date);
